@@ -2,8 +2,8 @@
 
 v1            the preprocessing teammate's matrix, unchanged (z-scored counts + one-hot).
 v1_dedup      v1 without exact duplicate H2 rows (the classification task also removes them).
-v2            proposal: binary HasChildren/HasBabies, log1p on skewed columns, no
-              ArrivalDateDayOfMonth, rescaled. One-hot blocks unchanged.
+v2            proposal: binary HasChildren, log1p on skewed columns, no
+              ArrivalDateDayOfMonth, rescaled. Any babies are already counted once in Children.
 v2_no_country v2 without the Country dummies.
 Scalers here are fitted on all rows: clustering is unsupervised, there is no target or test set.
 """
@@ -28,8 +28,7 @@ def _v2(scaled, raw, drop_country):
     }).astype(float)
     scaler = StandardScaler().fit(cont)
     cont = pd.DataFrame(scaler.transform(cont), columns=cont.columns, index=cont.index)
-    flags = pd.DataFrame({"HasChildren": (raw["Children"] > 0).astype(float),
-                          "HasBabies": (raw["Babies"] > 0).astype(float)})
+    flags = pd.DataFrame({"HasChildren": (raw["Children"] > 0).astype(float)})
     X = pd.concat([cont, flags, scaled[["Month_sin", "Month_cos"]], scaled[onehot]], axis=1)
     return X, scaler
 

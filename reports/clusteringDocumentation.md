@@ -44,89 +44,27 @@ We also included ArrivalDateDayOfMonth as a numerical feature without applying a
 
 ## Creating the K-Means Dataset
 
-After finishing the encoding, we created a new DataFrame called `kmeans_data` containing only the selected features and their new numerical representations.
+The preprocessing script selects seven numerical features, two cyclical month features,
+and one-hot encoded categories. It keeps bookings with `Adults > 0`, leaving 78,940 rows.
+Missing `Children` values are treated as zero.
 
-This allowed us to work on the K-Means data separately without making further changes to the original DataFrame.
+Babies are incorporated into `Children`: any positive `Babies` value adds exactly one,
+regardless of the number of babies. Zero babies add nothing. The standalone `Babies`
+column is not included in the clustering matrix, and high baby counts do not remove rows.
 
-The resulting dataset initially contained 79,330 rows and 54 columns.
+## Outliers and Scaling
 
-## Handling Missing Values
-
-We checked the selected features for missing values and found only 4 missing values, all located in the Children column.
-
-Since these were only 4 rows out of the entire dataset, we decided to replace the missing values with 0.
-
-## Checking Invalid Values
-
-We inspected the numerical features to check for negative values.
-
-All numerical features had zero negative values.
-
-We also checked bookings with zero adults. We found 390 bookings with no adults, so we decided to remove these rows because they do not represent normal hotel customer bookings for our clustering purpose.
-
-After removing them, the dataset contained 78,940 rows and 54 columns.
-
-We also checked the one-hot encoded features to make sure that each booking had exactly one active category for each categorical feature.
-
-## Outlier Inspection
-
-We used boxplots and the IQR method to identify potential outliers in the numerical features.
-
-Some features contained a number of potential outliers, especially LeadTime, Adults, Children, ArrivalDateDayOfMonth, and Babies.
-
-However, after examining the distributions, we decided to keep these values because they can represent valid hotel bookings. For example, a booking with 3 adults or a long stay is not necessarily an invalid record.
-
-Therefore, we kept the identified outliers instead of automatically removing them.
-
-## Handling ArrivalDateDayOfMonth
-
-We included ArrivalDateDayOfMonth as a regular numerical feature without applying any encoding.
-
-We checked its missing values and verified that its values were within the valid range of 1 to 31.
-
-We decided to keep the original values because we wanted to use the day of the month as a numerical feature.
-
-## Removing Extreme Values
-
-During the inspection of the Babies feature, we found two bookings containing unusually high values: one booking had 9 babies and another had 10 babies.
-
-Since these values were extremely unusual compared to the rest of the dataset, we decided to remove these two bookings from the clustering dataset.
-
-After removing them, the dataset contained 78,938 bookings.
-
-## Feature Scaling
-
-Since K-Means relies on distance calculations, features with larger numerical ranges could have a greater influence on the clustering results.
-
-To avoid this, we applied standardization using StandardScaler from Scikit-learn.
-
-We standardized the following 8 numerical features:
-- LeadTime
-- Adults
-- Children
-- Babies
-- TotalOfSpecialRequests
-- StaysInWeekendNights
-- StaysInWeekNights
-- ArrivalDateDayOfMonth
-
-Standardization transforms the features so that their mean is approximately 0 and their standard deviation is approximately 1.
-
-We did not standardize the one-hot encoded categorical features because they were already represented using binary values (0 and 1).
-
-We also left Month_sin and Month_cos unchanged because they were already represented within the range of -1 to 1.
+The IQR rule clips `StaysInWeekNights` and `StaysInWeekendNights`. `LeadTime` is
+transformed with `log1p`. Constant and near-constant features (more than 99.9% of rows
+with the same value) are removed. `StandardScaler` is fitted to the remaining numerical
+features; one-hot and cyclical features are left unscaled.
 
 ## Final Clustering Dataset
 
-After completing the preprocessing steps, we performed final checks on the dataset.
-
-The final results were:
-- Number of bookings: 78,938
-- Number of features: 55
-- Missing values: 0
-- Numerical features: 8 standardized features
-- Cyclical features: 2 unchanged features
-- One-hot encoded features: 45 binary features
+The generated `outputs/Clustering/kmeans_cleaned_scaled.csv` contains 78,940 rows and
+49 features with no missing values. It includes seven scaled numerical features, the two
+cyclical month features, and the remaining one-hot features after constant/near-constant
+columns are removed. The fitted scaler is saved alongside the CSV.
 
 We saved the resulting dataset as `kmeans_cleaned_scaled.csv`.
 

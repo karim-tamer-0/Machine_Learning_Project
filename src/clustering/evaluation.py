@@ -46,7 +46,6 @@ def profile(scaled, raw, labels):
         "StaysInWeekNights": raw["StaysInWeekNights"],
         "TotalOfSpecialRequests": raw["TotalOfSpecialRequests"],
         "HasChildren": (raw["Children"] > 0).astype(int),
-        "HasBabies": (raw["Babies"] > 0).astype(int),
         "posthoc_cancel_rate": raw["IsCanceled"], "posthoc_mean_ADR": raw["ADR"]})
     num = p.groupby(labels).mean().round(3)
     cat = pd.DataFrame(index=num.index)

@@ -1,9 +1,8 @@
 """Loading and verification of the clustering feature matrix (Task C).
 
-The preprocessing teammate's script (src/Preprocessing/Clustering/clusteringprocessing.py)
-writes outputs/Clustering/kmeans_cleaned_scaled.csv without row ids. To interpret clusters
-with unscaled values we rebuild the same row filter from data/H2.csv and VERIFY that it
-reproduces the CSV exactly, instead of trusting the row order.
+The preprocessing script writes outputs/Clustering/kmeans_cleaned_scaled.csv without row
+ids. To interpret clusters with unscaled values we rebuild the same row filter and numeric
+transformations from data/H2.csv and verify that they reproduce the CSV.
 """
 from pathlib import Path
 
@@ -14,10 +13,11 @@ from sklearn.preprocessing import StandardScaler
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-NUMERIC = ["LeadTime", "Adults", "Children", "Babies", "TotalOfSpecialRequests",
+NUMERIC = ["LeadTime", "Adults", "Children", "TotalOfSpecialRequests",
            "StaysInWeekendNights", "StaysInWeekNights", "ArrivalDateDayOfMonth"]
 ONE_HOT_PREFIXES = ["Meal_", "MarketSegment_", "DistributionChannel_",
                     "ReservedRoomType_", "CustomerType_", "Country_"]
+CLIPPED = ["StaysInWeekendNights", "StaysInWeekNights"]
 # Outcome / post-booking columns that must never be an input of the clustering.
 FORBIDDEN = {"IsCanceled", "ReservationStatus", "ReservationStatusDate", "ADR",
              "AssignedRoomType", "BookingChanges", "DaysInWaitingList"}
@@ -43,32 +43,55 @@ def load_scaled(config=None):
 
 
 def load_raw_aligned(n_expected, config=None):
-    """Return (raw_kept, raw_all): H2 rows that survive the teammate's filters, in CSV order.
+    """Return the retained H2 rows and all rows, with babies merged into Children.
 
-    Filters (same as the preprocessing script): Children NaN -> 0, Adults > 0, Babies <= 2.
-    Text columns are stripped because H2.csv pads them with spaces.
+    A booking with any positive Babies value adds exactly one to Children. Rows with
+    Adults <= 0 are removed; the standalone Babies column is not returned downstream.
     """
     config = config or load_config()
     raw = pd.read_csv(PROJECT_ROOT / config["data"]["raw_path"])
     for c in raw.select_dtypes(exclude="number"):
         raw[c] = raw[c].str.strip()
-    raw["Children"] = raw["Children"].fillna(0)
-    keep = (raw["Adults"] > 0) & (raw["Babies"] <= 2)
-    kept = raw[keep].copy()
+    raw_all = raw.copy()
+    keep = raw["Adults"] > 0
+    raw["Children"] = raw["Children"].fillna(0) + raw["Babies"].gt(0).astype(int)
+    kept = raw[keep].drop(columns=["Babies"]).copy()
     if len(kept) != n_expected:
         raise ValueError(f"Rebuilt filter keeps {len(kept)} rows, CSV has {n_expected}")
-    return kept.reset_index(drop=True), raw
+    return kept.reset_index(drop=True), raw_all
 
 
 def verify_alignment(scaled, raw_kept):
-    """Check the rebuilt rows are exactly the rows of the scaled CSV (numeric + month)."""
-    z = StandardScaler().fit_transform(raw_kept[NUMERIC].astype(float))
-    if not np.allclose(z, scaled[NUMERIC].to_numpy(), atol=1e-6):
-        raise ValueError("Scaled CSV does not match H2.csv rows (different filters or order)")
+    """Check that the filtered and transformed numeric rows match the saved matrix."""
+    numeric_columns = [column for column in NUMERIC if column in scaled.columns]
+    numeric = raw_kept[numeric_columns].astype(float).copy()
+    for column in CLIPPED:
+        if column in numeric:
+            q1 = numeric[column].quantile(0.25)
+            q3 = numeric[column].quantile(0.75)
+            iqr = q3 - q1
+            numeric[column] = numeric[column].clip(
+                lower=q1 - 1.5 * iqr,
+                upper=q3 + 1.5 * iqr,
+            )
+    if "LeadTime" in numeric:
+        numeric["LeadTime"] = np.log1p(numeric["LeadTime"])
+    z = StandardScaler().fit_transform(numeric)
+    if not np.allclose(z, scaled[numeric_columns].to_numpy(), atol=1e-6):
+        raise ValueError(
+            "Scaled CSV does not match H2.csv rows or preprocessing "
+            "(different filters, transforms, or order)"
+        )
     months = ["January", "February", "March", "April", "May", "June", "July", "August",
               "September", "October", "November", "December"]
     m = raw_kept["ArrivalDateMonth"].map({n: i for i, n in enumerate(months)}).to_numpy()
-    if not np.allclose(np.sin(2 * np.pi * m / 12), scaled["Month_sin"].to_numpy(), atol=1e-9):
+    if not np.allclose(
+        np.sin(2 * np.pi * m / 12), scaled["Month_sin"].to_numpy(), atol=1e-9
+    ):
+        raise ValueError("Month encoding does not match H2.csv rows")
+    if not np.allclose(
+        np.cos(2 * np.pi * m / 12), scaled["Month_cos"].to_numpy(), atol=1e-9
+    ):
         raise ValueError("Month encoding does not match H2.csv rows")
     return True
 
@@ -80,6 +103,6 @@ def load_aligned(config=None):
     raw_kept, raw_all = load_raw_aligned(len(scaled), config)
     verify_alignment(scaled, raw_kept)
     dup_all = raw_all.duplicated(keep="first")
-    keep = (raw_all["Adults"] > 0) & (raw_all["Babies"] <= 2)
+    keep = raw_all["Adults"] > 0
     dup_mask = dup_all[keep].to_numpy()
     return scaled, raw_kept, dup_mask, constant
