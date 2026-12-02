@@ -3,13 +3,16 @@
 Milestone 1 commands:
     python main.py baseline --task classification --model all
     python main.py evaluate --task classification --model logistic_regression
-    python main.py baseline --task regression --model linear_regression
-    python main.py evaluate --task regression --model linear_regression
     python main.py pca --task regression
     python main.py pca --task classification
 
     python main.py cluster --algorithm kmeans
     python main.py cluster --algorithm kmeans --compare
+
+Milestone 2 commands (regression uses src/regression/baseline_M2.py,
+reads src/data/regression_data/Milestone 2, writes outputs/regression/Milestone 2):
+    python main.py baseline --task regression --model linear_regression
+    python main.py evaluate --task regression --model linear_regression
 
 Agglomerative / GMM / DBSCAN clustering and the train / tune / predict commands are added in
 later milestones.
@@ -35,7 +38,7 @@ def cmd_baseline(args):
         from src.classification.baseline import run_baseline_cv
         run_baseline_cv(args.model)
     else:
-        from src.regression.baseline import run_baseline_cv
+        from src.regression.baseline_M2 import run_baseline_cv
         run_baseline_cv(args.model)
 
 
@@ -46,7 +49,7 @@ def cmd_evaluate(args):
         from src.classification.evaluate_baseline import run_validation_report
         run_validation_report(args.model)
     else:
-        from src.regression.baseline import run_validation_report
+        from src.regression.baseline_M2 import run_validation_report
         run_validation_report(args.model)
 
 
