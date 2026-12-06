@@ -1,0 +1,2 @@
+model,config,feature_set,n_features,n_train,n_validation,fit_time_s,train_MAE,train_MSE,train_RMSE,train_R2,val_MAE,val_MSE,val_RMSE,val_R2
+linear_regression,baseline (untuned),"Milestone 2 (repaired HasAgent/HasCompany, stripped strings, pre-split deduplicated)",50,35392,7586,0.10564339999837102,18.916286140182923,627.5990730040522,25.051927530712128,0.5963714039824424,18.94139961627651,638.3520247492837,25.265629316311987,0.6074510823472201

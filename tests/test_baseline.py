@@ -40,3 +40,29 @@ def test_every_tunable_model_is_in_the_registry():
     from src.data.loader import load_config
     spaces = load_config()["classification"]["tuning"]["search_spaces"]
     assert set(spaces) <= set(baseline_models(42))        
+
+def test_member_a_models_are_registered_with_the_right_preprocessing():
+    from src.classification.baseline import baseline_models
+    models = baseline_models(42)
+    assert models["logistic_regression"][1] is True
+    assert models["gaussian_nb"][1] is True
+    assert models["xgboost"][1] is False
+
+
+def test_naive_bayes_and_xgboost_predict_probabilities():
+    from src.classification.baseline import baseline_models
+    X, y = _data()
+    models = baseline_models(42)
+    for name in ("gaussian_nb", "xgboost"):
+        model, scaled = models[name]
+        proba = build_pipeline(model, scale=scaled).fit(X, y).predict_proba(X)
+        assert proba.shape == (len(X), 2)
+        assert np.allclose(proba.sum(axis=1), 1)
+
+
+def test_every_registered_model_has_a_search_space():
+    from src.classification.baseline import baseline_models
+    from src.data.loader import load_config
+    spaces = load_config()["classification"]["tuning"]["search_spaces"]
+    missing = set(baseline_models(42)) - set(spaces)
+    assert not missing, f"no search space for {missing}"
