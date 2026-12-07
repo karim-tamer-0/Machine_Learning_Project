@@ -1,0 +1,36 @@
+{
+  "criterion": "Highest mean CV PR-AUC (5-fold, training set). Configurations within one CV standard deviation of the best are tied; among them the highest validation PR-AUC wins, then the faster fit. The test set is not used.",
+  "selected_model": "xgboost",
+  "config": "tuned",
+  "feature_set": "strict",
+  "preprocessing": "unscaled",
+  "best_params": {
+    "model__colsample_bytree": 0.6460723242676091,
+    "model__learning_rate": 0.03476649150592621,
+    "model__max_depth": 8,
+    "model__min_child_weight": 3,
+    "model__n_estimators": 463,
+    "model__reg_lambda": 0.11400863701127326,
+    "model__subsample": 0.836965827544817
+  },
+  "cv_pr_auc_mean": 0.6121930510925053,
+  "cv_pr_auc_std": 0.006766898572655564,
+  "val_pr_auc": 0.6412615655591191,
+  "tied_with_best": [
+    "xgboost"
+  ],
+  "threshold_rule": "max F1 on validation",
+  "threshold": 0.31441518664360046,
+  "val_at_threshold": {
+    "precision": 0.5061576354679803,
+    "recall": 0.7816164817749603,
+    "f1": 0.614426311199701,
+    "accuracy": 0.7024324584174598
+  },
+  "val_at_0.5": {
+    "precision": 0.6607905982905983,
+    "recall": 0.3920760697305864,
+    "f1": 0.49214243087328424,
+    "accuracy": 0.7545428324199596
+  }
+}
