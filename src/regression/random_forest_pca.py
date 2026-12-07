@@ -1,0 +1,140 @@
+"""PCA experiments for the ADR Random Forest (baseline and tuned configurations).
+
+For each Random Forest configuration (untuned baseline, tuned) the forest is
+fitted on:
+
+* the original 50 features (no PCA), and
+* PCA projections that keep 80%, 90%, 95% and 99% of the training variance.
+
+Leakage control: the scaler and the PCA are fitted on the TRAINING split only
+(inside one sklearn Pipeline) and merely applied to the validation split. The
+number of components for each variance target is therefore chosen from training
+data only. The validation split is used for comparison; the test split is never
+loaded. The tuned hyperparameters come from the tuning run
+(`random_forest_tuning_best.json`) and are not re-tuned for PCA features, so the
+comparison isolates the effect of the representation.
+
+Run from the repository root:
+
+    python main.py pca --task regression --model random_forest
+"""
+import json
+import time
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
+from sklearn.decomposition import PCA
+from sklearn.feature_selection import VarianceThreshold
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+from src.regression.baseline_M2 import DATA_DIR, OUTPUT_DIR, load_regression_splits, regression_metrics
+from src.regression.random_forest import MODEL_NAME, RANDOM_STATE, build_model
+
+VARIANCE_TARGETS = (0.80, 0.90, 0.95, 0.99)
+
+
+def load_tuned_params(output_dir=None):
+    """Read the best Random Forest parameters saved by the tuning step."""
+    output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    path = output_dir / f"{MODEL_NAME}_tuning_best.json"
+    if not path.exists():
+        raise SystemExit(
+            f"{path} not found. Run first: python main.py tune --task regression --model random_forest"
+        )
+    return json.loads(path.read_text())["best_params"]
+
+
+def build_pipeline(rf_params, variance_target=None):
+    """Return the unfitted pipeline: forest on original features, or on PCA scores."""
+    if variance_target is None:
+        return Pipeline([("model", build_model(**rf_params))])
+    return Pipeline([
+        ("variance", VarianceThreshold(threshold=0.0)),
+        ("scaler", StandardScaler()),
+        ("pca", PCA(n_components=variance_target, svd_solver="full", random_state=RANDOM_STATE)),
+        ("model", build_model(**rf_params)),
+    ])
+
+
+def run_pca_comparison(variance_targets=VARIANCE_TARGETS, tuned_params=None,
+                       data_dir=None, output_dir=None):
+    """Compare each forest configuration with and without PCA on the validation split."""
+    data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
+    output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    if tuned_params is None:
+        tuned_params = load_tuned_params(output_dir)
+
+    configs = [("baseline (untuned)", {}), ("tuned", tuned_params)]
+    rows = []
+    for config_name, params in configs:
+        for target in (None,) + tuple(variance_targets):
+            pipeline = build_pipeline(params, target)
+            started = time.perf_counter()
+            pipeline.fit(X_train, y_train)
+            fit_time = time.perf_counter() - started
+            train_metrics = regression_metrics(y_train, pipeline.predict(X_train))
+            val_metrics = regression_metrics(y_val, pipeline.predict(X_val))
+            if target is None:
+                representation, n_components, retained = "original features", X_train.shape[1], 1.0
+            else:
+                pca = pipeline.named_steps["pca"]
+                representation = f"PCA {int(round(target * 100))}% variance"
+                n_components = int(pca.n_components_)
+                retained = float(pca.explained_variance_ratio_.sum())
+            row = {
+                "model": MODEL_NAME,
+                "config": config_name,
+                "representation": representation,
+                "n_components": n_components,
+                "retained_variance": retained,
+                "fit_time_s": fit_time,
+                "train_R2": train_metrics["R2"],
+            }
+            row.update({f"val_{k}": v for k, v in val_metrics.items()})
+            rows.append(row)
+            print(f"{config_name:20s} {representation:22s} k={n_components:2d} "
+                  f"val R2={val_metrics['R2']:.4f} MAE={val_metrics['MAE']:.3f}")
+
+    table = pd.DataFrame(rows)
+    baseline_rows = table[table["representation"] == "original features"].set_index("config")
+    table["val_R2_change_vs_original"] = table.apply(
+        lambda r: r["val_R2"] - baseline_rows.loc[r["config"], "val_R2"], axis=1
+    )
+    table["val_RMSE_change_vs_original"] = table.apply(
+        lambda r: r["val_RMSE"] - baseline_rows.loc[r["config"], "val_RMSE"], axis=1
+    )
+    table_path = output_dir / f"{MODEL_NAME}_pca_comparison.csv"
+    table.to_csv(table_path, index=False)
+
+    figure, axes = plt.subplots(1, 2, figsize=(11, 4.2))
+    colors = {"baseline (untuned)": "#2a78d6", "tuned": "#d6702a"}
+    for config_name, _ in configs:
+        part = table[table["config"] == config_name].sort_values("n_components")
+        axes[0].plot(part["n_components"], part["val_R2"], marker="o", label=config_name, color=colors[config_name])
+        axes[1].plot(part["n_components"], part["val_RMSE"], marker="o", label=config_name, color=colors[config_name])
+    axes[0].set_ylabel("Validation R²")
+    axes[1].set_ylabel("Validation RMSE")
+    for axis in axes:
+        axis.set_xlabel("Number of features / principal components")
+        axis.grid(alpha=0.3)
+    axes[0].legend()
+    figure.suptitle("Random Forest: original features vs PCA (rightmost point = original 50 features)")
+    figure.tight_layout()
+    plot_path = output_dir / f"{MODEL_NAME}_pca_comparison.png"
+    figure.savefig(plot_path, dpi=150)
+    plt.close(figure)
+
+    print("saved:", table_path)
+    print("saved:", plot_path)
+    return table
+
+
+if __name__ == "__main__":
+    run_pca_comparison()
