@@ -3,5 +3,6 @@
     "python-envs.defaultPackageManager": "ms-python.python:conda",
     "code-runner.executorMap": {
         "python": "$pythonPath -u"
-    }
+    },
+    "python.terminal.useEnvFile": true
 }
