@@ -1,0 +1,2 @@
+model,config,feature_set,n_features,n_train,n_validation,fit_time_s,train_MAE,train_MSE,train_RMSE,train_R2,val_MAE,val_MSE,val_RMSE,val_R2
+random_forest,baseline (untuned),"Milestone 2 splits (train-only CV, validation held for selection)",50,35392,7586,6.255984700000226,3.9472403840389014,42.669467946728034,6.5321870722391315,0.9725579304033758,10.444683022621035,285.27887058817055,16.89020043066898,0.8245702879652071

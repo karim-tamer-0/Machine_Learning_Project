@@ -3,12 +3,20 @@
 Milestone 1 commands:
     python main.py baseline --task classification --model all
     python main.py evaluate --task classification --model logistic_regression
-    python main.py baseline --task regression --model linear_regression
-    python main.py evaluate --task regression --model linear_regression
     python main.py pca --task regression
+    python main.py pca --task classification
 
     python main.py cluster --algorithm kmeans
     python main.py cluster --algorithm kmeans --compare
+
+Milestone 2 commands (regression uses src/regression/baseline_M2.py,
+reads src/data/regression_data/Milestone 2, writes outputs/regression/Milestone 2):
+    python main.py baseline --task regression --model linear_regression
+    python main.py evaluate --task regression --model linear_regression
+    python main.py baseline --task regression --model random_forest
+    python main.py evaluate --task regression --model random_forest
+    python main.py tune --task regression --model random_forest
+    python main.py pca --task regression --model random_forest
 
 Agglomerative / GMM / DBSCAN clustering and the train / tune / predict commands are added in
 later milestones.
@@ -33,9 +41,15 @@ def cmd_baseline(args):
     if args.task == "classification":
         from src.classification.baseline import run_baseline_cv
         run_baseline_cv(args.model)
+    elif args.model == "random_forest":
+        from src.regression.random_forest import run_baseline_cv
+        run_baseline_cv()
     else:
-        from src.regression.baseline import run_baseline_cv
+        from src.regression.baseline_M2 import run_baseline_cv
         run_baseline_cv(args.model)
+        if args.model == "all":
+            from src.regression.random_forest import run_baseline_cv as run_rf_cv
+            run_rf_cv()
 
 
 def cmd_evaluate(args):
@@ -44,16 +58,38 @@ def cmd_evaluate(args):
     if args.task == "classification":
         from src.classification.evaluate_baseline import run_validation_report
         run_validation_report(args.model)
+    elif args.model == "random_forest":
+        from src.regression.random_forest import run_validation_report
+        run_validation_report()
     else:
-        from src.regression.baseline import run_validation_report
+        from src.regression.baseline_M2 import run_validation_report
         run_validation_report(args.model)
+        if args.model == "all":
+            from src.regression.random_forest import run_validation_report as run_rf_report
+            run_rf_report()
+
+
+def cmd_tune(args):
+    """Hyperparameter tuning (regression Random Forest so far)."""
+    _require_task(args, ["regression"])
+    if args.model not in ("random_forest", "all"):
+        raise SystemExit("Only '--model random_forest' tuning is implemented for regression so far.")
+    from src.regression.random_forest_tuning import run_tuning
+    run_tuning()
 
 
 def cmd_pca(args):
     """Run PCA analysis on the training and validation splits."""
-    _require_task(args, ["regression"])
-    from src.regression.pca_analysis import run_pca_analysis
-    run_pca_analysis()
+    _require_task(args, ["regression", "classification"])
+    if args.task == "classification":
+        from src.classification.pca import run_pca_analysis
+        run_pca_analysis()
+    elif args.model == "random_forest":
+        from src.regression.random_forest_pca import run_pca_comparison
+        run_pca_comparison()
+    else:
+        from src.regression.pca_analysis import run_pca_analysis
+        run_pca_analysis()
 
 
 def cmd_cluster(args):
@@ -72,6 +108,7 @@ def cmd_cluster(args):
 COMMANDS = {
     "baseline": (cmd_baseline, "untuned baselines with cross-validation (training set)"),
     "evaluate": (cmd_evaluate, "validation-set metrics and figures"),
+    "tune": (cmd_tune, "hyperparameter tuning on the training-set CV (regression Random Forest)"),
     "pca": (cmd_pca, "PCA explained variance, projections, and regression comparison"),
 }
 

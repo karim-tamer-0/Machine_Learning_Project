@@ -1,6 +1,13 @@
 .venv/
 __pycache__/
 .pytest_cache/
-artifacts/
+artifacts/*
+!artifacts/.gitkeep
 *.joblib
 .env
+
+
+# Visual Studio / VS Code internal files
+.vs/
+*.vsidx
+*.sqlite
