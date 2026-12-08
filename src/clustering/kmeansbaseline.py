@@ -258,7 +258,7 @@ print("Davies-Bouldin Index:", baseline_db)
 
 
 # Save clustered dataset and model
-OUTPUT_DIR = os.getenv("output_clustering_processing")
+OUTPUT_DIR = os.getenv("output_kmeansclustering_processing")
 ARTIFACTS_DIR = os.getenv("kmeans_artifacts_baseline")
 
 # os.makedirs(ARTIFACTS_DIR, exist_ok=True)
