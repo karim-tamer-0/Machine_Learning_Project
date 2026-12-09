@@ -1,2 +1,0 @@
-model,config,feature_set,n_features,n_train,n_validation,fit_time_s,train_MAE,train_MSE,train_RMSE,train_R2,val_MAE,val_MSE,val_RMSE,val_R2
-linear_regression,baseline (untuned),version 3 (grouped countries and deduplicated before split),50,35384,7584,0.1021721000006437,18.878849218249474,631.1881737548478,25.123458634408752,0.5961537211993131,19.107957528650523,651.2321525144228,25.519250626035685,0.5986318116922718
