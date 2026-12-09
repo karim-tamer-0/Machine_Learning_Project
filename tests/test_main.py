@@ -83,3 +83,46 @@ def test_select_models_all_and_single():
     models = baseline_models(42)
     assert set(select_models(models, "all")) == set(models)
     assert list(select_models(models, "random_forest")) == ["random_forest"]
+
+
+@pytest.mark.parametrize("model_name", ["ridge", "lasso", "elasticnet"])
+def test_regression_tune_ridge_is_dispatched(monkeypatch, model_name):
+    import src.regression.linear_tuning as linear_tuning
+
+    called = []
+    monkeypatch.setattr(linear_tuning, "run_tuning", lambda name: called.append(name))
+    main(["tune", "--task", "regression", "--model", model_name])
+    assert called == [model_name]
+
+
+def test_regression_tune_random_forest_is_dispatched(monkeypatch):
+    import src.regression.random_forest_tuning as random_forest_tuning
+
+    called = []
+    monkeypatch.setattr(random_forest_tuning, "run_tuning", lambda: called.append("random_forest"))
+    main(["tune", "--task", "regression", "--model", "random_forest"])
+    assert called == ["random_forest"]
+
+
+def test_regression_tune_all_runs_linear_and_random_forest(monkeypatch):
+    import src.regression.linear_tuning as linear_tuning
+    import src.regression.random_forest_tuning as random_forest_tuning
+
+    called = []
+    monkeypatch.setattr(linear_tuning, "run_all_tuning", lambda: called.append("linear"))
+    monkeypatch.setattr(random_forest_tuning, "run_tuning", lambda: called.append("random_forest"))
+    main(["tune", "--task", "regression", "--model", "all"])
+    assert called == ["linear", "random_forest"]
+
+
+def test_regression_tune_rejects_unknown_model(monkeypatch):
+    import src.regression.linear_tuning as linear_tuning
+    import src.regression.random_forest_tuning as random_forest_tuning
+
+    called = []
+    monkeypatch.setattr(linear_tuning, "run_tuning", lambda name: called.append(name))
+    monkeypatch.setattr(linear_tuning, "run_all_tuning", lambda: called.append("linear"))
+    monkeypatch.setattr(random_forest_tuning, "run_tuning", lambda: called.append("random_forest"))
+    with pytest.raises(SystemExit, match="Regression tuning supports"):
+        main(["tune", "--task", "regression", "--model", "svr"])
+    assert called == []
