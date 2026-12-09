@@ -1,2 +1,2 @@
 model,config,feature_set,n_features,n_train,cv_folds,cv_MAE_mean,cv_MAE_std,cv_RMSE_mean,cv_RMSE_std,cv_R2_mean,cv_R2_std,train_R2_mean,fit_time_per_fold_s,total_time_s
-random_forest,baseline (untuned),"Milestone 2 splits (train-only CV, validation held for selection)",50,35392,5,10.760961072515673,0.1599855973744737,17.356396442975363,0.3469209114556012,0.806214354727134,0.005982081182693085,0.9719610416105893,5.856364393234253,31.44200340000043
+random_forest,baseline (untuned),"Milestone 2 splits (train-only CV, validation held for selection)",51,35392,5,10.76202390728415,0.16557273080273469,17.367463114334832,0.36222033953880045,0.8059658902448449,0.006250512619858016,0.9719411127248486,1.4027041912078857,7.656788199999937
