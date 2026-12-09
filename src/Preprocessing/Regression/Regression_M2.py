@@ -100,12 +100,6 @@ y = df["ADR"]
 X_temp, X_test, y_temp, y_test = train_test_split(X, y, test_size=0.15, random_state=42)
 X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=0.1765, random_state=42)
 
-# Keep only Top 10 countries (learned from X_train ONLY!) and group the rest as "Other"
-top_10_countries = X_train["Country"].value_counts().nlargest(10).index
-X_train["Country"] = X_train["Country"].where(X_train["Country"].isin(top_10_countries), "Other")
-X_val["Country"] = X_val["Country"].where(X_val["Country"].isin(top_10_countries), "Other")
-X_test["Country"] = X_test["Country"].where(X_test["Country"].isin(top_10_countries), "Other")
-
 # =====================================================================
 # 7. ONE-HOT ENCODE CATEGORICALS & SCALE NUMERICALS (FIT ON TRAIN ONLY)
 # =====================================================================
