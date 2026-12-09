@@ -1,4 +1,4 @@
-"""PCA analysis for the ADR regression task on the version 3 data.
+"""PCA analysis for the ADR regression task on the Milestone 2 data.
 
 The projection is fitted on the training split only. The validation split is
 used to inspect the projections and compare full-feature Linear Regression with
@@ -23,7 +23,7 @@ from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.regression.baseline import (
+from src.regression.baseline_M2 import (
     build_pipeline as build_baseline_pipeline,
     load_regression_splits,
     regression_metrics,

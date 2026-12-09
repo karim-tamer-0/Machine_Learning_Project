@@ -31,20 +31,20 @@ def test_unimplemented_task_exits_with_a_message():
 
 
 def test_regression_baseline_is_dispatched(monkeypatch):
-    import src.regression.baseline as baseline
+    import src.regression.baseline_M2 as baseline_M2
 
     called = {}
-    monkeypatch.setattr(baseline, "run_baseline_cv", lambda model: called.update(model=model))
+    monkeypatch.setattr(baseline_M2, "run_baseline_cv", lambda model: called.update(model=model))
     main(["baseline", "--task", "regression", "--model", "linear_regression"])
     assert called["model"] == "linear_regression"
 
 
 def test_regression_evaluate_is_dispatched(monkeypatch):
-    import src.regression.baseline as baseline
+    import src.regression.baseline_M2 as baseline_M2
 
     called = {}
     monkeypatch.setattr(
-        baseline, "run_validation_report", lambda model: called.update(model=model))
+        baseline_M2, "run_validation_report", lambda model: called.update(model=model))
     main(["evaluate", "--task", "regression", "--model", "linear_regression"])
     assert called["model"] == "linear_regression"
 
