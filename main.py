@@ -70,12 +70,24 @@ def cmd_evaluate(args):
 
 
 def cmd_tune(args):
-    """Hyperparameter tuning (regression Random Forest so far)."""
+    """Hyperparameter tuning (regression: Ridge/Lasso/ElasticNet and Random Forest)."""
     _require_task(args, ["regression"])
-    if args.model not in ("random_forest", "all"):
-        raise SystemExit("Only '--model random_forest' tuning is implemented for regression so far.")
-    from src.regression.random_forest_tuning import run_tuning
-    run_tuning()
+    linear = ("ridge", "lasso", "elasticnet")
+    if args.model in linear:
+        from src.regression.linear_tuning import run_tuning as run_linear_tuning
+        run_linear_tuning(args.model)
+    elif args.model == "random_forest":
+        from src.regression.random_forest_tuning import run_tuning
+        run_tuning()
+    elif args.model == "all":
+        from src.regression.linear_tuning import run_all_tuning
+        from src.regression.random_forest_tuning import run_tuning
+        run_all_tuning()
+        run_tuning()
+    else:
+        raise SystemExit(
+            "Regression tuning supports: ridge, lasso, elasticnet, random_forest, all."
+        )
 
 
 def cmd_pca(args):
@@ -108,7 +120,7 @@ def cmd_cluster(args):
 COMMANDS = {
     "baseline": (cmd_baseline, "untuned baselines with cross-validation (training set)"),
     "evaluate": (cmd_evaluate, "validation-set metrics and figures"),
-    "tune": (cmd_tune, "hyperparameter tuning on the training-set CV (regression Random Forest)"),
+    "tune": (cmd_tune, "hyperparameter tuning on the training-set CV (regression: ridge, lasso, elasticnet, random_forest)"),
     "pca": (cmd_pca, "PCA explained variance, projections, and regression comparison"),
 }
 
