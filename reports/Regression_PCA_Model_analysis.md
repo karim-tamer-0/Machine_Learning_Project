@@ -1,168 +1,211 @@
-Task A (Linear Regression / ADR Prediction) — Work Documentation 
+# Task A (Linear Regression / ADR Prediction) - Milestone 2 Documentation
+
 **Course:** CSE382 Introduction to Machine Learning  
 **Team:** 28  
 **Target Variable:** Average Daily Rate (`ADR`)  
-**Dataset:** City Hotel (`H2.csv` — 79,330 raw records)  
-**Context Date:** November 2026
+**Dataset:** Hotel bookings (`H2.csv` - 79,330 raw records)  
+**Active pipeline:** `src/Preprocessing/Regression/Regression_M2.py`  
+**Active data:** `src/data/regression_data/Milestone 2/`
 
-\---
+---
 
-## 1\. Summary of Contributions
+## 1. Summary of Contributions
 
-As part of the Task A (Regression) subteam, the following engineering, cleaning, evaluation, and pipeline integration tasks were performed:
+The Task A regression subteam completed the Milestone 2 data and modeling pipeline:
 
-1. **Dataset Versioning \& Cleaning Scripts (`src/Preprocessing/Regression2.py`, `src/Preprocessing/Regression3.py`):**
+1. **Milestone 2 preprocessing (`src/Preprocessing/Regression/Regression_M2.py`):**
+   - Reads the shared cleaned booking data and keeps only pre-booking features.
+   - Strips padded text before building `HasAgent` and `HasCompany`, so both flags retain usable variance instead of becoming constant.
+   - Removes `ADR <= 0` rows and the single `ADR = 5400` outlier.
+   - Removes exact duplicate rows before splitting.
+   - Groups countries outside the fixed top 10 into `Other` before final deduplication and splitting.
+   - Removes the former post-split country-regrouping block. That block could recreate identical rows after the split, restore `Country_USA` incorrectly, and leak duplicates across partitions.
+   - Fits the one-hot encoder and standard scaler on the training split only.
+   - Writes duplicate-free train/validation/test matrices under `src/data/regression_data/Milestone 2/`.
 
-   * Identified and fixed two data-structure issues present in the preliminary data pipeline:
+2. **Linear Regression baseline (`src/regression/baseline_M2.py`):**
+   - OLS Linear Regression with 5-fold cross-validation on the training split.
+   - Validation metrics, coefficients, prediction files, and residual diagnostics are written to `outputs/regression/Milestone 2/`.
 
-     * **Constant Flag Columns:** In raw data, `Agent` and `Company` contained 11-character padded strings (e.g., `"       NULL"`). String replacement failed without prior stripping, causing `HasAgent` and `HasCompany` to become constant `1` flags (which normalized to constant `0` with zero variance).
-     * **Trailing Whitespace in Category Headers:** Category labels contained trailing spaces (e.g., `Meal\_FB       `), creating messy column names.
-   * Created `Regression2.py` to generate **Version 2 data splits** under `src/data/regression\_data/version 2/`.
-   * Dropped the zero-variance `HasAgent` and `HasCompany` flags.
-   * Stripped trailing whitespace across all column names.
-   * Preserved Version 2 unchanged and created **Version 3** under `src/data/regression\_data/version 3/`.
-   * Version 3 strips trailing whitespace from categorical values, then applies the fixed top-10 country grouping before duplicate removal and splitting. This removes exact duplicate rows created when different countries are grouped into `Other`, then creates new train/validation/test splits with clean one-hot feature names.
-   * Version 3 removes 236 duplicate rows after country grouping and verifies zero duplicate rows within and across all three splits.
-   * Preserved raw original CSVs and left the final test set **unopened and untouched**.
-2. **Feature Specificity Analysis (`RequiredCarParkingSpaces`):**
+3. **PCA analysis (`src/regression/pca_analysis.py`):**
+   - PCA is fitted strictly on scaled training features.
+   - Compares the full feature set with 99%, 95%, 90%, 85%, and 80% variance, plus 3D and 2D projections.
+   - Outputs are written to `outputs/regression/pca/`.
 
-   * Conducted an ablation study on `RequiredCarParkingSpaces` (48,944 zero rows vs. 1,843 non-zero rows).
-   * Verified that `RequiredCarParkingSpaces` provides a small, legitimate validation performance gain ($R^2 +0.0017$) without introducing target leakage at booking time. Retained the feature for the baseline.
-3. **Regression Baseline Pipeline (`src/regression/baseline.py`):**
+4. **Random Forest (`src/regression/random_forest.py`, `random_forest_tuning.py`, `random_forest_pca.py`):**
+   - Untuned baseline, cross-validation, validation evaluation, hyperparameter tuning, and PCA comparison.
+   - Outputs are written to `outputs/regression/Milestone 2/`.
 
-   * Built the modular training and evaluation module for Ordinary Least Squares (OLS) Linear Regression.
-   * Integrated 5-fold cross-validation on the training split only.
-   * Generated validation prediction files, coefficient weights, and residual error diagnostic plots under `outputs/regression/`.
-4. **CLI Integration (`main.py`):**
+5. **Tests (`tests/test_regression_baseline.py`, `tests/test_regression_pca.py`, `tests/test_main.py`):**
+   - Updated Milestone 2 shapes to `X_train = (35392, 51)`.
+   - Updated split CSV expectations to `(35392, 52)`, `(7586, 52)`, and `(7585, 52)`.
+   - Verify repaired flags, zero duplicates within and across splits, and test-set isolation.
+   - Regression and CLI tests pass.
 
-   * Updated `main.py` to route `--task regression` commands directly to the regression pipeline.
-5. **PCA Dimensionality Reduction \& Analysis (`src/regression/pca\_analysis.py`):**
+---
 
-   * Implemented PCA fitted strictly on scaled training features.
-   * Evaluated OLS Linear Regression performance across uncompressed features, 99%, 95%, 90%, 85%, 80% variance, and 2D/3D component projections.
-6. **Unit \& Integration Test Suite (`tests/test\_regression\_baseline.py` \& `tests/test\_regression\_pca.py`):**
+## 2. Model Performance
 
-   * Added automated tests covering data shapes, CLI routing, metric calculations, Version 3 split uniqueness, clean categorical text, and strict test-set isolation. All 56 repository tests pass.
+Regression accuracy is evaluated with continuous distance metrics:
 
-\---
+- **R² (Coefficient of Determination):** fraction of ADR variance explained; closer to 1.0 is better.
+- **MAE (Mean Absolute Error):** average absolute prediction error in dollars.
+- **RMSE (Root Mean Squared Error):** penalizes large errors more heavily.
 
-## 2\. Model Performance Metrics (How Good is the Model?)
+### 2.1 Linear Regression Baseline (Milestone 2 Data)
 
-In regression tasks, **Accuracy** (which measures discrete correct/incorrect classifications) is not applicable. Instead, model performance is evaluated using continuous distance metrics:
-
-* **$R^2$ (Coefficient of Determination):** Measures how much variance in ADR is explained by the model (closer to $1.0$ is better).
-* **MAE (Mean Absolute Error):** Average prediction error in dollars ($$$).
-* **RMSE (Root Mean Squared Error):** Penalizes larger prediction errors more heavily.
-
-### Baseline OLS Linear Regression (Version 3 Data)
-
-|Evaluation Stage|MAE ($$$)|MSE|RMSE ($$$)|$R^2$|
+| Evaluation stage | MAE ($) | MSE | RMSE ($) | R² |
 |-|:-:|:-:|:-:|:-:|
-|**5-Fold Cross-Validation (Train Set)**|$18.9174 \\pm 0.1120$|—|$25.1875 \\pm 0.1733$|$0.5940 \\pm 0.0037$|
-|**Validation Set Evaluation**|**19.1080**|**651.2322**|**25.5193**|**0.5986**|
+| **5-fold CV (train)** | 18.9506 ± 0.2428 | - | 25.1082 ± 0.4294 | 0.5944 ± 0.0122 |
+| **Validation** | **18.9400** | **638.2915** | **25.2644** | **0.6075** |
 
-* **Model Quality Assessment:** On average, the baseline model predicts room rates within **$\\approx $19.11$** of the true price, achieving an **$R^2$ of $0.5986$** ($59.86%$ variance explained).
+The baseline predicts ADR within about $18.94 on average and explains about 60.75% of validation variance.
 
-### PCA Feature Compression vs. Original Features (Validation Set)
+### 2.2 PCA Feature Compression (Linear Regression, Validation Set)
 
-|Representation|Components ($k$)|Retained Variance|Val MAE ($$$)|Val RMSE ($$$)|Val $R^2$|
+| Representation | Components (k) | Retained variance | Val MAE ($) | Val RMSE ($) | Val R² |
 |-|:-:|:-:|:-:|:-:|:-:|
-|**Full Original Features**|**50**|**100.0%**|**19.1080**|**25.5193**|**0.5986**|
-|**PCA 99% Variance**|43|99.0%|19.1425|25.6033|0.5960|
-|**PCA 95% Variance**|39|95.7%|20.2011|26.9518|0.5523|
-|**PCA 90% Variance**|35|90.9%|21.1619|27.9092|0.5199|
-|**PCA 85% Variance**|32|86.0%|21.5763|28.2953|0.5066|
-|**PCA 80% Variance**|29|80.5%|21.9948|28.6502|0.4941|
-|**PCA 3 Components**|3|18.1%|27.7945|36.4517|0.1811|
-|**PCA 2 Components**|2|13.3%|28.6811|37.7180|0.1232|
+| **Full original features** | **51** | **100.0%** | **18.9400** | **25.2644** | **0.6075** |
+| PCA 99% variance | 44 | 99.3% | 18.9425 | 25.3137 | 0.6060 |
+| PCA 95% variance | 39 | 95.6% | 20.2272 | 26.8272 | 0.5574 |
+| PCA 90% variance | 35 | 90.8% | 21.1526 | 27.7589 | 0.5262 |
+| PCA 85% variance | 32 | 86.0% | 21.4919 | 28.0952 | 0.5146 |
+| PCA 80% variance | 29 | 80.6% | 21.8570 | 28.6069 | 0.4968 |
+| PCA 3 components | 3 | 20.0% | 28.3001 | 37.2407 | 0.1472 |
+| PCA 2 components | 2 | 14.8% | 28.4763 | 37.7235 | 0.1249 |
 
-* **PCA Takeaway:** Full original features yield the highest $R^2$ ($0.5986$). 2D PCA retains only $13.3%$ variance and is suitable for scatter plot visualizations rather than primary predictive modeling.
+**PCA takeaway:** Full original features perform best. Keeping 99% of the variance is nearly identical, but performance drops noticeably at 95% and below. The 2D projection is useful for visualization, not primary prediction.
 
-### Duplicate-Row Correction (Version 3)
+### 2.3 Random Forest (Milestone 2 Data)
 
-Version 1 and Version 2 had the same duplicate counts:
+| Model | Stage | MAE ($) | RMSE ($) | R² |
+|-|-|:-:|:-:|:-:|
+| Untuned Random Forest | 5-fold CV (train) | 10.7620 | 17.3675 | 0.8060 |
+| Untuned Random Forest | Validation | 10.4321 | 16.8952 | 0.8245 |
+| Tuned Random Forest | Validation | **10.3282** | **16.6034** | **0.8305** |
 
-|Check|Version 1|Version 2|
+Tuned parameters selected by cross-validation:
+
+- `n_estimators = 157`
+- `max_depth = 37`
+- `max_features = 0.5`
+- `min_samples_leaf = 2`
+- `min_samples_split = 2`
+
+Random Forest PCA comparison (validation R²):
+
+| Representation | Components | Untuned R² | Tuned R² |
+|-|:-:|:-:|:-:|
+| Full original features | 51 | 0.8245 | **0.8305** |
+| PCA 99% variance | 44 | 0.7424 | 0.7500 |
+| PCA 95% variance | 39 | 0.7289 | 0.7363 |
+| PCA 90% variance | 35 | 0.6965 | 0.7041 |
+| PCA 80% variance | 29 | 0.6898 | 0.6983 |
+
+Random Forest clearly outperforms Linear Regression, but the full feature set remains better than any compressed PCA representation.
+
+---
+
+## 3. Data Correction and Split Integrity
+
+Versions 1 and 2 removed duplicates before country grouping. Grouping countries afterward could create identical rows that were already split across train, validation, and test.
+
+The Milestone 2 pipeline fixes the order:
+
+1. Start from the shared cleaned input.
+2. Strip padded text and rebuild `HasAgent` / `HasCompany`.
+3. Remove `ADR <= 0` and the `ADR = 5400` outlier.
+4. Remove exact duplicates.
+5. Group countries outside the fixed top 10 into `Other`.
+6. Remove duplicates again after grouping.
+7. Split 70% / 15% / 15% with seed 42.
+8. Verify zero duplicate rows within each split and zero overlap across splits.
+9. Fit the encoder and scaler only on the training split.
+
+Final Milestone 2 sizes:
+
+| File | Rows | Columns |
 |-|:-:|:-:|
-|Duplicate rows inside train|146|146|
-|Duplicate rows inside validation|8|8|
-|Duplicate rows inside test|5|5|
-|Distinct rows shared by train and validation|38|38|
-|Distinct rows shared by train and test|35|35|
-|Distinct rows shared by validation and test|15|15|
+| `regression_cleaned.csv` | 50,563 | 25 |
+| `train_regression.csv` | 35,392 | 52 |
+| `val_regression.csv` | 7,586 | 52 |
+| `test_regression.csv` | 7,585 | 52 |
 
-The cause was the preprocessing order: exact duplicate rows were removed before splitting, then countries outside the top 10 were grouped into `Other` after splitting. Different bookings from different countries could therefore become identical after encoding. Version 2 inherited these rows because it only removed flag columns and renamed columns from the existing Version 1 splits.
+The split files contain 51 model features plus the `ADR` target. The test split remains unused by training, cross-validation, validation evaluation, and PCA.
 
-Version 3 fixes the order:
+`HasAgent` and `HasCompany` in the cleaned table:
 
-1. Start from the Version 2 cleaned table.
-2. Strip trailing whitespace from categorical values and column names.
-3. Apply the fixed top-10 country grouping before splitting.
-4. Remove exact duplicate rows after grouping: 236 rows removed.
-5. Create new 70%/15%/15% splits with seed 42.
-6. Verify zero duplicate rows within each split and zero overlap between splits.
+- `HasAgent`: 45,802 ones, 4,761 zeros
+- `HasCompany`: 2,314 ones, 48,249 zeros
 
-Final Version 3 sizes:
+---
 
-|File|Rows|Columns|
-|-|:-:|:-:|
-|`regression_cleaned.csv`|50,551|23|
-|`train_regression.csv`|35,384|51|
-|`val_regression.csv`|7,584|51|
-|`test_regression.csv`|7,583|51|
+## 4. How to Run and Check the Code
 
-The test split remains unused by training, cross-validation, validation evaluation, and PCA.
+Run all commands from the repository root.
 
-\---
-
-## 3\. How to Run and Check the Code
-
-Follow these commands to execute the cleaning scripts, run tests, and inspect model outputs.
-
-### Step 1: Generate Version 3 Cleaned Regression Splits
+### Step 1: Rebuild Milestone 2 data
 
 ```bash
-python -m src.Preprocessing.Regression3
+python src/Preprocessing/Regression/Regression_M2.py
 ```
 
-* **What it does:** Reads `src/data/regression\_data/version 2/regression_cleaned.csv`, strips trailing whitespace from categorical values and column names, applies the fixed top-10 country grouping, removes duplicate rows after grouping, fits the encoder and scaler on the new training split only, and saves the duplicate-free matrices to `src/data/regression\_data/version 3/`.
-* **Version history:** `src/data/regression\_data/version 2/` remains unchanged. `Regression2.py` is retained only to reproduce that earlier version.
+This writes the cleaned table and splits to `src/data/regression_data/Milestone 2/`.
 
-### Step 2: Run the Automated Test Suite
+### Step 2: Run the regression tests
 
 ```bash
-python -m pytest -q
+python -m pytest -q tests/test_regression_baseline.py tests/test_regression_pca.py tests/test_main.py
 ```
 
-* **What it does:** Runs the full repository test suite, including test-set isolation, Version 3 split uniqueness, input shapes, and pipeline behavior.
-
-### Step 3: Run Baseline Cross-Validation \& Validation Evaluation
+### Step 3: Linear Regression baseline and validation
 
 ```bash
-# Run 5-fold CV on Training Set
-python main.py baseline --task regression --model linear\_regression
-
-# Run Validation Evaluation
-python main.py evaluate --task regression --model linear\_regression
+python main.py baseline --task regression --model linear_regression
+python main.py evaluate --task regression --model linear_regression
 ```
 
-* **Where to check outputs:**
+Outputs:
 
-  * `outputs/regression/baseline\_cv\_metrics.csv`
-  * `outputs/regression/baseline\_validation\_metrics.csv`
-  * `outputs/regression/linear\_regression\_coefficients.csv`
-  * `outputs/regression/linear\_regression\_predictions\_val.csv`
-  * `outputs/regression/linear\_regression\_residuals.png`
+- `outputs/regression/Milestone 2/baseline_cv_metrics.csv`
+- `outputs/regression/Milestone 2/baseline_validation_metrics.csv`
+- `outputs/regression/Milestone 2/linear_regression_coefficients.csv`
+- `outputs/regression/Milestone 2/linear_regression_predictions_val.csv`
+- `outputs/regression/Milestone 2/linear_regression_residuals.png`
 
-### Step 4: Run PCA Dimensionality Reduction Experiments
+### Step 4: PCA experiments
 
 ```bash
 python main.py pca --task regression
+python main.py pca --task regression --model random_forest
 ```
 
-* **Where to check outputs:**
+Outputs:
 
-  * `outputs/regression/pca/pca\_model\_comparison.csv`
-  * `outputs/regression/pca/pca\_scree.png`
-  * `outputs/regression/pca/pca\_2d\_adr.png`
+- `outputs/regression/pca/pca_model_comparison.csv`
+- `outputs/regression/pca/pca_scree.png`
+- `outputs/regression/pca/pca_2d_adr.png`
+- `outputs/regression/Milestone 2/random_forest_pca_comparison.csv`
 
+### Step 5: Random Forest baseline, validation, and tuning
+
+```bash
+python main.py baseline --task regression --model random_forest
+python main.py evaluate --task regression --model random_forest
+python main.py tune --task regression --model random_forest
+```
+
+Outputs:
+
+- `outputs/regression/Milestone 2/random_forest_baseline_cv_metrics.csv`
+- `outputs/regression/Milestone 2/random_forest_baseline_validation_metrics.csv`
+- `outputs/regression/Milestone 2/random_forest_tuning_cv_results.csv`
+- `outputs/regression/Milestone 2/random_forest_baseline_vs_tuned.csv`
+
+---
+
+## 5. Notes
+
+- The active baseline module is `src/regression/baseline_M2.py`; `pca_analysis.py` imports it directly.
+- Only `src/data/regression_data/Milestone 2/` is active. The superseded Version 2 and Version 3 data folders were removed from the repository and archived locally for reference.
+- Random Forest model files are produced by the existing RF modules; their source was rerun on the corrected Milestone 2 splits, not redesigned in this step.

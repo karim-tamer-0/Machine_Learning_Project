@@ -40,7 +40,7 @@ For **Milestone 2**, I performed a complete repository and pipeline consolidatio
 
 * Added leading/trailing whitespace stripping (`.str.strip()`) to all column headers and string columns **before** matching `"NULL"` tokens and **before** one-hot encoding.
 
-* **Recovered Predictive Signal (`~0.4%` gain):** Stripping `"       NULL"` $\rightarrow$ `"NULL"` properly distinguishes direct bookings (`0`) from agency/corporate bookings (`1`), restoring real binary variance to both features instead of dropping them:
+* **Recovered Predictive Signal:** Stripping `"       NULL"` $\rightarrow$ `"NULL"` properly distinguishes direct bookings (`0`) from agency/corporate bookings (`1`), restoring real binary variance to both features instead of dropping them:
 
   * **`HasAgent`:** `45,802` ones (`1`) / `4,761` zeros (`0`) in `regression_cleaned.csv`.
 
@@ -52,6 +52,8 @@ For **Milestone 2**, I performed a complete repository and pipeline consolidatio
 
 * Moved rare-country grouping (retaining the top 10 countries and mapping the rest to `"Other"`) and post-grouping deduplication **before** the 70% / 15% / 15% `train_test_split` (`random_state=42`).
 
+* Removed the second, post-split country-regrouping block. That block could recreate duplicates after the split and incorrectly restore `Country_USA`; the active pipeline now performs grouping exactly once, before the split.
+
 * Prevented identical records (bookings differing only by a rare country code before `"Other"` grouping) from leaking across training, validation, and test sets.
 
 * Fitted `OneHotEncoder(drop="first", handle_unknown="ignore")` and `StandardScaler` strictly on `X_train` only, saving the fitted preprocessor artifact to `artifacts/regression_preprocessor.joblib`.
@@ -61,10 +63,10 @@ For **Milestone 2**, I performed a complete repository and pipeline consolidatio
 | Asset | Path in Repository | Shape / Contents | Missing Values | Notes | 
 | ----- | ----- | ----- | ----- | ----- | 
 | **Cleaned Pre-Split Data** | `src/data/regression_data/Milestone 2/regression_cleaned.csv` | `50,563 × 25` | `0` | Deduplicated post-country-grouping; includes `HasAgent` & `HasCompany` | 
-| **Training Split (70%)** | `src/data/regression_data/Milestone 2/train_regression.csv` | `35,392 × 51` | `0` | `50` standardized/one-hot features + `ADR` target | 
-| **Validation Split (15%)** | `src/data/regression_data/Milestone 2/val_regression.csv` | `7,586 × 51` | `0` | Transformed using `train`-fitted preprocessor only | 
-| **Test Split (15%)** | `src/data/regression_data/Milestone 2/test_regression.csv` | `7,585 × 51` | `0` | Held out / locked until final model evaluation | 
-| **Milestone 2 Baseline Outputs** | `outputs/regression/Milestone 2/` | 5 output files | — | `baseline_cv_metrics.csv`, `baseline_validation_metrics.csv`, `linear_regression_coefficients.csv`, `linear_regression_predictions_val.csv`, `linear_regression_residuals.png` | 
+| **Training Split (70%)** | `src/data/regression_data/Milestone 2/train_regression.csv` | `35,392 × 52` | `0` | `51` standardized/one-hot features + `ADR` target | 
+| **Validation Split (15%)** | `src/data/regression_data/Milestone 2/val_regression.csv` | `7,586 × 52` | `0` | Transformed using `train`-fitted preprocessor only | 
+| **Test Split (15%)** | `src/data/regression_data/Milestone 2/test_regression.csv` | `7,585 × 52` | `0` | Held out / locked until final model evaluation | 
+| **Milestone 2 Outputs** | `outputs/regression/Milestone 2/` and `outputs/regression/pca/` | Multiple output files | — | Linear Regression, Random Forest, tuning, and PCA metrics, predictions, plots, and diagnostics | 
 | **Archived Files (Local Laptop Only)** | Local archive on my laptop (removed from repo) | Version 2, Version 3 & Milestone 1 outputs | — | Kept locally on my laptop for backup/reference so the repo holds only graded files | 
 
 ## 4. Baseline Fix & Performance Impact (`baseline_M2.py`)
@@ -79,21 +81,31 @@ For **Milestone 2**, I performed a complete repository and pipeline consolidatio
 
 | Metric (5-Fold CV) | Milestone 1 (Version 2 — Archived) | Version 3 (No Flags — Archived) | Milestone 2 (Unified Pipeline + `HasAgent` & `HasCompany`) | Net Change (M2 vs. V3) | Net Change (M2 vs. V2) | 
 | ----- | ----- | ----- | ----- | ----- | ----- | 
-| **CV** $R^2$ **Mean** *(higher is better)* | `0.593168` | `0.594047` | **`0.594442`** | **`+0.000395`** | **`+0.001274`** | 
-| **CV** $R^2$ **Std** | `0.008958` | `0.003658` | **`0.012200`** | `+0.008542` | `+0.003242` | 
-| **Train** $R^2$ **Mean** | `0.595372` | `0.596365` | **`0.596569`** | `+0.000204` | `+0.001197` | 
-| **CV RMSE Mean** *(lower is better)* | `$25.1632` | `$25.1875` | **`$25.1077`** | **`-$0.0798`** | **`-$0.0555`** | 
-| **CV RMSE Std** | `$0.4419` | `$0.1733` | **`$0.4298`** | `+$0.2566` | `-$0.0121` | 
-| **CV MAE Mean** *(lower is better)* | `$18.9258` | `$18.9174` | **`$18.9506`** | `+$0.0333` | `+$0.0248` | 
-| **Fit Time / Fold (s)** | `0.0874s` | `0.0860s` | **`0.0889s`** | `+0.0030s` | `+0.0015s` | 
+| **CV** $R^2$ **Mean** *(higher is better)* | `0.593168` | `0.594047` | **`0.594424`** | **`+0.000377`** | **`+0.001256`** | 
+| **CV** $R^2$ **Std** | `0.008958` | `0.003658` | **`0.012191`** | `+0.008533` | `+0.003233` | 
+| **Train** $R^2$ **Mean** | `0.595372` | `0.596365` | **`0.596573`** | `+0.000208` | `+0.001201` | 
+| **CV RMSE Mean** *(lower is better)* | `$25.1632` | `$25.1875` | **`$25.1082`** | **`-$0.0793`** | **`-$0.0550`** | 
+| **CV RMSE Std** | `$0.4419` | `$0.1733` | **`$0.4294`** | `+$0.2561` | `-$0.0125` | 
+| **CV MAE Mean** *(lower is better)* | `$18.9258` | `$18.9174` | **`$18.9506`** | `+$0.0332` | `+$0.0248` | 
+| **Fit Time / Fold (s)** | `0.0874s` | `0.0860s` | **`0.0500s`** | `-0.0360s` | `-0.0374s` | 
 
 ### 4.3 Interpretation of Results
 
-* **Contribution of `HasAgent` & `HasCompany` (`~0.4%` Gain):** Stripping padded whitespace and restoring `HasAgent` and `HasCompany` added real booking-channel signal (`~0.4%` improvement), raising 5-fold CV $R^2$ to `0.594442` and reducing CV `RMSE` by **`-$0.08`** (`$25.19` $\rightarrow$ `$25.11`) relative to the unflagged deduplicated split.
+* **Contribution of `HasAgent` & `HasCompany`:** Stripping padded whitespace and restoring `HasAgent` and `HasCompany` added real booking-channel signal, raising 5-fold CV $R^2$ to `0.594424` and reducing CV `RMSE` by **`-$0.08`** (`$25.19` $\rightarrow$ `$25.11`) relative to the unflagged deduplicated split.
 
 * **Why `MAE` Shifted Slightly (+`$0.03`) While `RMSE` Dropped:** Ordinary Least Squares minimizes squared error ($\text{MSE}/\text{RMSE}$), so recovering `HasAgent` and `HasCompany` reduced larger pricing misses on agency/corporate bookings while shifting typical mid-range predictions by \~3 cents.
 
-* **Value for Non-Linear Models:** Retaining `HasAgent` and `HasCompany` gives **Random Forest** and **XGBoost** in Milestone 2 informative binary split interactions (`LeadTime`, `DepositType`, `ReservedRoomType`) while keeping a consistent 50-feature schema across all regression models.
+* **Value for Non-Linear Models:** Retaining `HasAgent` and `HasCompany` gives **Random Forest** and **XGBoost** in Milestone 2 informative binary split interactions (`LeadTime`, `DepositType`, `ReservedRoomType`) while keeping a consistent 51-feature schema across all regression models.
+
+### 4.4 Random Forest Rerun on the Corrected Splits
+
+| Model | Stage | MAE ($) | RMSE ($) | R² |
+|-|-|:-:|:-:|:-:|
+| Untuned Random Forest | 5-fold CV (train) | 10.7620 | 17.3675 | 0.8060 |
+| Untuned Random Forest | Validation | 10.4321 | 16.8952 | 0.8245 |
+| Tuned Random Forest | Validation | 10.3282 | 16.6034 | 0.8305 |
+
+The tuned configuration was `n_estimators=157`, `max_depth=37`, `max_features=0.5`, `min_samples_leaf=2`, and `min_samples_split=2`. Random Forest was rerun on the corrected 51-feature Milestone 2 splits; its source code was not changed as part of this preprocessing fix.
 
 ## 5. Reproduction Commands
 
