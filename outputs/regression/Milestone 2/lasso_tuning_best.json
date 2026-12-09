@@ -1,0 +1,28 @@
+{
+  "model": "lasso",
+  "optimisation_metric": "RMSE",
+  "cv_folds": 5,
+  "search": "GridSearchCV",
+  "seed": 42,
+  "search_time_s": 255.65989519999994,
+  "search_space": {
+    "model__alpha": {
+      "type": "grid",
+      "values": [
+        0.01,
+        0.01778279410038923,
+        0.03162277660168379,
+        0.05623413251903491,
+        0.1,
+        0.1778279410038923,
+        0.31622776601683794,
+        0.5623413251903491,
+        1.0
+      ]
+    }
+  },
+  "best_params": {
+    "model__alpha": 0.01
+  },
+  "best_cv_RMSE": 25.122179588696234
+}
