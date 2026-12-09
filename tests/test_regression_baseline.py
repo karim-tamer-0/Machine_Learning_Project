@@ -4,25 +4,29 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import src.regression.baseline as baseline
+import src.regression.baseline_M2 as baseline_M2
 
 
 def test_regression_metrics_are_exact_for_perfect_predictions():
     y = np.array([1.0, 2.0, 3.0])
-    metrics = baseline.regression_metrics(y, y)
+    metrics = baseline_M2.regression_metrics(y, y)
     assert metrics["MAE"] == 0.0
     assert metrics["MSE"] == 0.0
     assert metrics["RMSE"] == 0.0
     assert metrics["R2"] == 1.0
 
 
-def test_version_3_has_no_flags_or_padded_names():
-    X_train, X_val, y_train, y_val = baseline.load_regression_splits()
-    assert X_train.shape == (35384, 50)
-    assert X_val.shape == (7584, 50)
-    assert len(y_train) == 35384 and len(y_val) == 7584
-    assert "HasAgent" not in X_train.columns
-    assert "HasCompany" not in X_train.columns
+def test_milestone_2_shapes_and_repaired_flags():
+    X_train, X_val, y_train, y_val = baseline_M2.load_regression_splits()
+    assert X_train.shape == (35392, 51)
+    assert X_val.shape == (7586, 51)
+    assert len(y_train) == 35392 and len(y_val) == 7586
+    cleaned = pd.read_csv(baseline_M2.DATA_DIR / "regression_cleaned.csv")
+    for column in ("HasAgent", "HasCompany"):
+        assert column in X_train.columns
+        assert set(cleaned[column].unique()) == {0, 1}
+        assert X_train[column].nunique() == 2
+        assert X_val[column].nunique() == 2
     assert "RequiredCarParkingSpaces" in X_train.columns
     assert list(X_train.columns) == list(X_val.columns)
     assert all(column == column.rstrip() for column in X_train.columns)
@@ -30,11 +34,14 @@ def test_version_3_has_no_flags_or_padded_names():
     assert not X_val.isna().any().any()
 
 
-def test_version_3_splits_are_disjoint():
-    train = pd.read_csv(baseline.DATA_DIR / "train_regression.csv")
-    val = pd.read_csv(baseline.DATA_DIR / "val_regression.csv")
-    test = pd.read_csv(baseline.DATA_DIR / "test_regression.csv")
+def test_milestone_2_splits_are_disjoint():
+    train = pd.read_csv(baseline_M2.DATA_DIR / "train_regression.csv")
+    val = pd.read_csv(baseline_M2.DATA_DIR / "val_regression.csv")
+    test = pd.read_csv(baseline_M2.DATA_DIR / "test_regression.csv")
 
+    assert train.shape == (35392, 52)
+    assert val.shape == (7586, 52)
+    assert test.shape == (7585, 52)
     assert train.duplicated().sum() == 0
     assert val.duplicated().sum() == 0
     assert test.duplicated().sum() == 0
@@ -43,7 +50,7 @@ def test_version_3_splits_are_disjoint():
     assert val.merge(test, how="inner").empty
 
 
-def test_version_3_raw_files_have_clean_categorical_text():
+def test_milestone_2_raw_files_have_clean_categorical_text():
     categorical_columns = [
         "Meal",
         "Country",
@@ -53,7 +60,7 @@ def test_version_3_raw_files_have_clean_categorical_text():
         "DepositType",
         "CustomerType",
     ]
-    cleaned = pd.read_csv(baseline.DATA_DIR / "regression_cleaned.csv")
+    cleaned = pd.read_csv(baseline_M2.DATA_DIR / "regression_cleaned.csv")
     for column in categorical_columns:
         values = cleaned[column].astype(str)
         assert (values == values.str.strip()).all()
@@ -63,7 +70,7 @@ def test_version_3_raw_files_have_clean_categorical_text():
         "val_regression.csv",
         "test_regression.csv",
     ):
-        frame = pd.read_csv(baseline.DATA_DIR / filename)
+        frame = pd.read_csv(baseline_M2.DATA_DIR / filename)
         assert all(column == column.strip() for column in frame.columns)
 
 
@@ -77,16 +84,16 @@ def test_loader_does_not_read_the_test_split(monkeypatch):
             raise AssertionError("The baseline must not read the test split")
         return real_read_csv(path, *args, **kwargs)
 
-    monkeypatch.setattr(baseline.pd, "read_csv", guarded_read_csv)
-    baseline.load_regression_splits()
+    monkeypatch.setattr(baseline_M2.pd, "read_csv", guarded_read_csv)
+    baseline_M2.load_regression_splits()
     assert "test_regression.csv" not in seen
 
 
 def test_model_selection_accepts_the_baseline_only():
-    assert baseline.select_model("all") == [baseline.MODEL_NAME]
-    assert baseline.select_model("linear_regression") == [baseline.MODEL_NAME]
+    assert baseline_M2.select_model("all") == [baseline_M2.MODEL_NAME]
+    assert baseline_M2.select_model("linear_regression") == [baseline_M2.MODEL_NAME]
     with pytest.raises(SystemExit):
-        baseline.select_model("random_forest")
+        baseline_M2.select_model("random_forest")
 
 
 def test_pipeline_fits_and_predicts_finite_values():
@@ -97,7 +104,7 @@ def test_pipeline_fits_and_predicts_finite_values():
         "c": rng.integers(0, 2, size=30),
     })
     y = 3.0 * X["a"] - 2.0 * X["b"] + 5.0
-    pipeline = baseline.build_pipeline().fit(X, y)
+    pipeline = baseline_M2.build_pipeline().fit(X, y)
     predictions = pipeline.predict(X)
     assert predictions.shape == (30,)
     assert np.isfinite(predictions).all()
@@ -119,7 +126,7 @@ def test_validation_report_writes_its_outputs(tmp_path):
     val.to_csv(tmp_path / "val_regression.csv", index=False)
     output_dir = tmp_path / "outputs"
 
-    baseline.run_validation_report(data_dir=tmp_path, output_dir=output_dir)
+    baseline_M2.run_validation_report(data_dir=tmp_path, output_dir=output_dir)
 
     assert (output_dir / "baseline_validation_metrics.csv").exists()
     assert (output_dir / "linear_regression_predictions_val.csv").exists()

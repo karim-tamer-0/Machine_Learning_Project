@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import src.regression.baseline as baseline
+import src.regression.baseline_M2 as baseline_M2
 import src.regression.pca_analysis as pca_analysis
 
 
@@ -70,7 +70,7 @@ def test_run_pca_analysis_writes_tables_and_figures_without_test_split(
             raise AssertionError("PCA analysis must not read the test split")
         return real_read_csv(path, *args, **kwargs)
 
-    monkeypatch.setattr(baseline.pd, "read_csv", guarded_read_csv)
+    monkeypatch.setattr(baseline_M2.pd, "read_csv", guarded_read_csv)
 
     comparison = pca_analysis.run_pca_analysis(
         data_dir=tmp_path,
