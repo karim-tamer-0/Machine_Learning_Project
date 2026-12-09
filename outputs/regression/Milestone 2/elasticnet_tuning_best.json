@@ -1,0 +1,33 @@
+{
+  "model": "elasticnet",
+  "optimisation_metric": "RMSE",
+  "cv_folds": 5,
+  "search": "GridSearchCV",
+  "seed": 42,
+  "search_time_s": 102.66958149999982,
+  "search_space": {
+    "model__alpha": {
+      "type": "grid",
+      "values": [
+        0.01,
+        0.03162277660168379,
+        0.1,
+        0.31622776601683794,
+        1.0
+      ]
+    },
+    "model__l1_ratio": {
+      "type": "grid",
+      "values": [
+        0.1,
+        0.5,
+        0.9
+      ]
+    }
+  },
+  "best_params": {
+    "model__alpha": 0.01,
+    "model__l1_ratio": 0.9
+  },
+  "best_cv_RMSE": 25.19437798793348
+}
