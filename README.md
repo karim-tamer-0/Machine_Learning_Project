@@ -52,6 +52,7 @@ Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `ba
 - Cleaning: `Regression_M2.py` strips padded text, rebuilds the flags, removes the `ADR > 1000` outlier and duplicates, then groups countries outside the fixed top 10 into `Other`. The post-split country regrouping was removed so it cannot create duplicates again.
 - Data: 50,563 cleaned rows, split 70% / 15% / 15% (seed 42) into 35,392 train / 7,586 validation / 7,585 test rows, with 51 features plus `ADR` (52 CSV columns). The scaler and one-hot encoder are fitted on the training split only; the test set remains locked.
 - Linear Regression: 5-fold CV on train gives R² 0.594 ± 0.012, RMSE 25.11 ± 0.43, MAE 18.95. Validation: MAE 18.94, RMSE 25.26, R² 0.607.
+- Regularized linear tuning: Ridge (α=1.0) validation R² 0.6075; Lasso (α=0.01) 0.6073; ElasticNet (α=0.01, l1_ratio=0.9) 0.6067. None improves on the OLS baseline.
 - Random Forest: untuned 5-fold CV R² 0.806, RMSE 17.37, MAE 10.76. Validation: MAE 10.43, RMSE 16.90, R² 0.824. Tuned validation: MAE 10.33, RMSE 16.60, R² 0.831.
 - PCA (Linear Regression): the full 51 features score best (R² 0.607). Keeping 99% of variance (44 components) is almost identical (R² 0.606); 95% uses 39 components (R² 0.557), while 80% uses 29 components (R² 0.497). Two components are only useful for plotting (R² 0.125).
 - Reports: `reports/preprocessing_cleanup_and_baseline_fix_for_milestone_2.md`, `reports/regression_data_preparation_report.md`, and `reports/Regression_PCA_Model_analysis.md`.
@@ -60,6 +61,9 @@ Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `ba
 python src/Preprocessing/Regression/Regression_M2.py          # rebuild Milestone 2 cleaned data and splits
 python main.py baseline --task regression --model linear_regression   # Linear Regression 5-fold CV
 python main.py evaluate --task regression --model linear_regression   # validation metrics and residual plot
+python main.py tune --task regression --model ridge           # Ridge tuning
+python main.py tune --task regression --model lasso           # Lasso tuning
+python main.py tune --task regression --model elasticnet      # ElasticNet tuning
 python main.py pca --task regression                          # PCA experiments
 python main.py baseline --task regression --model random_forest       # Random Forest 5-fold CV
 python main.py evaluate --task regression --model random_forest       # Random Forest validation metrics
