@@ -1,0 +1,62 @@
+{
+  "model": "xgboost",
+  "optimiser": "Optuna (TPESampler)",
+  "optimisation_metric": "RMSE",
+  "cv_folds": 5,
+  "n_trials": 25,
+  "seed": 42,
+  "search_time_s": 344.9540247999994,
+  "search_space": {
+    "n_estimators": {
+      "type": "int",
+      "low": 150,
+      "high": 600
+    },
+    "max_depth": {
+      "type": "int",
+      "low": 3,
+      "high": 10
+    },
+    "learning_rate": {
+      "type": "float",
+      "low": 0.01,
+      "high": 0.25,
+      "log": true
+    },
+    "subsample": {
+      "type": "float",
+      "low": 0.6,
+      "high": 1.0,
+      "log": false
+    },
+    "colsample_bytree": {
+      "type": "float",
+      "low": 0.5,
+      "high": 1.0,
+      "log": false
+    },
+    "min_child_weight": {
+      "type": "int",
+      "low": 1,
+      "high": 10
+    },
+    "reg_lambda": {
+      "type": "float",
+      "low": 0.001,
+      "high": 10.0,
+      "log": true
+    }
+  },
+  "best_params": {
+    "n_estimators": 343,
+    "max_depth": 10,
+    "learning_rate": 0.07481305359803726,
+    "subsample": 0.6079661909585653,
+    "colsample_bytree": 0.6640561750986474,
+    "min_child_weight": 4,
+    "reg_lambda": 6.740561461078186
+  },
+  "best_cv_RMSE": 16.42716187806898,
+  "best_cv_MAE": 10.667142838063965,
+  "best_cv_R2": 0.8263810676096035
+}
