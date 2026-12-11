@@ -118,15 +118,22 @@ All split matrices are saved under `src/data/regression_data/Milestone 2/`:
 | PCA 3 components | 3 | 28.3001 | 37.2407 | 0.1472 |
 | PCA 2 components | 2 | 28.4763 | 37.7235 | 0.1249 |
 
-### Random Forest
+### Random Forest & XGBoost Ensembles
 
 | Model | Stage | MAE ($) | RMSE ($) | R² |
 |-|-|:-:|:-:|:-:|
 | Untuned Random Forest | 5-fold CV (train) | 10.7620 | 17.3675 | 0.8060 |
 | Untuned Random Forest | Validation | 10.4321 | 16.8952 | 0.8245 |
+| Tuned Random Forest | 5-fold CV (train) | 10.6536 | 16.9417 | 0.8154 |
 | Tuned Random Forest | Validation | 10.3282 | 16.6034 | 0.8305 |
+| Untuned XGBoost | 5-fold CV (train) | 11.5887 | 17.3863 | 0.8055 |
+| Untuned XGBoost | Validation | 11.3287 | 16.7286 | 0.8279 |
+| **Optuna-Tuned XGBoost (Selected)** | **5-fold CV (train)** | **10.6671** | **16.4272** | **0.8264** |
+| **Optuna-Tuned XGBoost (Selected)** | **Validation** | **10.4546** | **16.0348** | **0.8419** |
+| **Optuna-Tuned XGBoost (Selected)** | **Final Locked Test (`n=7,585`)** | **10.6177** | **17.4620** | **0.8128** |
 
-Tuned parameters: `n_estimators=157`, `max_depth=37`, `max_features=0.5`, `min_samples_leaf=2`, `min_samples_split=2`.
+Tuned Random Forest parameters (`RandomizedSearchCV`): `n_estimators=157`, `max_depth=37`, `max_features=0.5`, `min_samples_leaf=2`, `min_samples_split=2`.  
+Tuned XGBoost parameters (`Optuna TPESampler`, 25 trials): `n_estimators=343`, `max_depth=10`, `learning_rate=0.0748`, `subsample=0.6080`, `colsample_bytree=0.6641`, `min_child_weight=4`, `reg_lambda=6.7406`.
 
 ## 8. How to Reproduce
 
@@ -134,12 +141,12 @@ Tuned parameters: `n_estimators=157`, `max_depth=37`, `max_features=0.5`, `min_s
 python src/Preprocessing/Regression/Regression_M2.py
 python main.py baseline --task regression --model linear_regression
 python main.py evaluate --task regression --model linear_regression
+python main.py tune --task regression --model all
 python main.py pca --task regression
-python main.py baseline --task regression --model random_forest
-python main.py evaluate --task regression --model random_forest
-python main.py tune --task regression --model random_forest
 python main.py pca --task regression --model random_forest
-python -m pytest -q tests/test_regression_baseline.py tests/test_regression_pca.py tests/test_main.py
+python main.py compare --task regression
+python main.py predict --task regression
+python -m pytest -q --ignore=tests/test_clustering.py
 ```
 
-Results are written to `outputs/regression/Milestone 2/` and `outputs/regression/pca/`.
+Results are written to `outputs/regression/Milestone 2/` (including `comparison/`) and `outputs/regression/pca/`.

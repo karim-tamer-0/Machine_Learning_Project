@@ -65,3 +65,22 @@ def test_pca_is_fitted_on_training_data_only(tmp_path):
     np.testing.assert_allclose(
         first.named_steps["pca"].components_, second.named_steps["pca"].components_
     )
+
+
+def test_plot_title_uses_actual_feature_count(tmp_path, monkeypatch):
+    """Plot suptitle must report X_train.shape[1], not a hard-coded feature count."""
+    data = make_splits(tmp_path / "data")
+    out = tmp_path / "out"
+    titles = []
+    real_suptitle = rfpca.plt.Figure.suptitle
+
+    def capture_suptitle(self, t, *args, **kwargs):
+        titles.append(t)
+        return real_suptitle(self, t, *args, **kwargs)
+
+    monkeypatch.setattr(rfpca.plt.Figure, "suptitle", capture_suptitle)
+    rfpca.run_pca_comparison(
+        variance_targets=(0.80,), tuned_params=SMALL_PARAMS, data_dir=data, output_dir=out
+    )
+    assert any("original 4 features" in title for title in titles)
+

@@ -1,0 +1,2 @@
+model,config,feature_set,n_features,n_train,n_validation,fit_time_s,train_MAE,train_MSE,train_RMSE,train_R2,val_MAE,val_MSE,val_RMSE,val_R2
+xgboost,baseline (untuned),"Milestone 2 splits (train-only CV, validation held for selection)",51,35392,7586,0.570683599999029,9.590489718449549,193.39091235493575,13.906506116021225,0.8756242547288255,11.328712061000253,279.84748222248817,16.72864256963153,0.8279102720831206

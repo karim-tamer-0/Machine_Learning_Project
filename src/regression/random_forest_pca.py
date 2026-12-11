@@ -3,7 +3,7 @@
 For each Random Forest configuration (untuned baseline, tuned) the forest is
 fitted on:
 
-* the original 50 features (no PCA), and
+* the original 51 features (no PCA), and
 * PCA projections that keep 80%, 90%, 95% and 99% of the training variance.
 
 Leakage control: the scaler and the PCA are fitted on the TRAINING split only
@@ -125,7 +125,10 @@ def run_pca_comparison(variance_targets=VARIANCE_TARGETS, tuned_params=None,
         axis.set_xlabel("Number of features / principal components")
         axis.grid(alpha=0.3)
     axes[0].legend()
-    figure.suptitle("Random Forest: original features vs PCA (rightmost point = original 50 features)")
+    figure.suptitle(
+        f"Random Forest: original features vs PCA "
+        f"(rightmost point = original {X_train.shape[1]} features)"
+    )
     figure.tight_layout()
     plot_path = output_dir / f"{MODEL_NAME}_pca_comparison.png"
     figure.savefig(plot_path, dpi=150)

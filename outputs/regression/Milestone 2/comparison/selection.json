@@ -1,0 +1,39 @@
+{
+  "criterion": "Lowest mean 5-fold CV RMSE on the training split. Configurations within one CV fold standard deviation of the best CV RMSE are treated as tied; among tied configurations, the lowest validation RMSE wins, followed by shorter training fit time. The test split is never used for model selection.",
+  "selected_model": "xgboost",
+  "family": "Gradient Boosting",
+  "config": "tuned",
+  "feature_representation": "Milestone 2 full features (51)",
+  "best_params": {
+    "n_estimators": 343,
+    "max_depth": 10,
+    "learning_rate": 0.07481305359803726,
+    "subsample": 0.6079661909585653,
+    "colsample_bytree": 0.6640561750986474,
+    "min_child_weight": 4,
+    "reg_lambda": 6.740561461078186
+  },
+  "cv_metrics": {
+    "MAE_mean": 10.667142838063965,
+    "MAE_std": 0.1577226773603121,
+    "RMSE_mean": 16.42716187806898,
+    "RMSE_std": 0.36893284636756474,
+    "R2_mean": 0.8263810676096035,
+    "R2_std": 0.006659979450348739
+  },
+  "validation_metrics": {
+    "MAE": 10.454590856912676,
+    "MSE": 257.11478158147037,
+    "RMSE": 16.034799081418836,
+    "R2": 0.8418895447821632
+  },
+  "tied_with_best": [
+    "xgboost (tuned)"
+  ],
+  "final_test_metrics": {
+    "MAE": 10.617703029469117,
+    "MSE": 304.92206345187645,
+    "RMSE": 17.462017737130967,
+    "R2": 0.8128343488274674
+  }
+}

@@ -52,27 +52,34 @@ Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `ba
 - Cleaning: `Regression_M2.py` strips padded text, rebuilds the flags, removes the `ADR > 1000` outlier and duplicates, then groups countries outside the fixed top 10 into `Other`. The post-split country regrouping was removed so it cannot create duplicates again.
 - Data: 50,563 cleaned rows, split 70% / 15% / 15% (seed 42) into 35,392 train / 7,586 validation / 7,585 test rows, with 51 features plus `ADR` (52 CSV columns). The scaler and one-hot encoder are fitted on the training split only; the test set remains locked.
 - Linear Regression: 5-fold CV on train gives R² 0.594 ± 0.012, RMSE 25.11 ± 0.43, MAE 18.95. Validation: MAE 18.94, RMSE 25.26, R² 0.607.
-- Regularized linear tuning: Ridge (α=1.0) validation R² 0.6075; Lasso (α=0.01) 0.6073; ElasticNet (α=0.01, l1_ratio=0.9) 0.6067. None improves on the OLS baseline.
-- Random Forest: untuned 5-fold CV R² 0.806, RMSE 17.37, MAE 10.76. Validation: MAE 10.43, RMSE 16.90, R² 0.824. Tuned validation: MAE 10.33, RMSE 16.60, R² 0.831.
-- PCA (Linear Regression): the full 51 features score best (R² 0.607). Keeping 99% of variance (44 components) is almost identical (R² 0.606); 95% uses 39 components (R² 0.557), while 80% uses 29 components (R² 0.497). Two components are only useful for plotting (R² 0.125).
+- Regularized linear tuning (`GridSearchCV`): Ridge (α=1.0) validation R² 0.6075; Lasso (α=0.01) 0.6073; ElasticNet (α=0.01, l1_ratio=0.9) 0.6067. None improves meaningfully on the OLS baseline.
+- Random Forest (`RandomizedSearchCV`): untuned 5-fold CV R² 0.8060, RMSE 17.37, MAE 10.76; validation MAE 10.43, RMSE 16.90, R² 0.8245. Tuned (`n_estimators=157, max_depth=37, max_features=0.5, min_samples_leaf=2, min_samples_split=2`): CV R² 0.8154, RMSE 16.94; validation MAE 10.33, RMSE 16.60, R² 0.8305.
+- XGBoost Regressor (`Optuna TPESampler`, 25 trials): untuned 5-fold CV R² 0.8055, RMSE 17.39, MAE 11.59; validation MAE 11.33, RMSE 16.73, R² 0.8279. Tuned (`n_estimators=343, max_depth=10, learning_rate=0.0748, subsample=0.608, colsample_bytree=0.664, min_child_weight=4, reg_lambda=6.741`): CV R² 0.8264, RMSE 16.43; validation MAE 10.45, RMSE 16.03, R² 0.8419.
+- Model comparison, selection & final test-set evaluation: selected **Optuna-Tuned XGBoost** by lowest 5-fold training CV RMSE ($16.43 ± 0.37; validation R² 0.8419). Evaluated once on the locked 7,585-row test split: **Test MAE $10.62, MSE 304.92, RMSE $17.46, R² 0.8128**.
+- PCA (Linear Regression & Random Forest): the full 51 features score best for both models (LR R² 0.6075; tuned RF R² 0.8305). Keeping 99% of variance (44 components) gives LR R² 0.6060 and tuned RF R² 0.7500; 95% (39 components) gives LR R² 0.5574 and tuned RF R² 0.7363; 80% (29 components) gives LR R² 0.4968 and tuned RF R² 0.6983.
 - Reports: `reports/preprocessing_cleanup_and_baseline_fix_for_milestone_2.md`, `reports/regression_data_preparation_report.md`, and `reports/Regression_PCA_Model_analysis.md`.
 
 ```bash
-python src/Preprocessing/Regression/Regression_M2.py          # rebuild Milestone 2 cleaned data and splits
+python src/Preprocessing/Regression/Regression_M2.py          # rebuild Milestone 2 cleaned data, splits & preprocessor artifact
 python main.py baseline --task regression --model linear_regression   # Linear Regression 5-fold CV
 python main.py evaluate --task regression --model linear_regression   # validation metrics and residual plot
 python main.py tune --task regression --model ridge           # Ridge tuning
 python main.py tune --task regression --model lasso           # Lasso tuning
 python main.py tune --task regression --model elasticnet      # ElasticNet tuning
-python main.py pca --task regression                          # PCA experiments
+python main.py pca --task regression                          # PCA experiments (Linear Regression)
 python main.py baseline --task regression --model random_forest       # Random Forest 5-fold CV
 python main.py evaluate --task regression --model random_forest       # Random Forest validation metrics
 python main.py tune --task regression --model random_forest           # Random Forest tuning
 python main.py pca --task regression --model random_forest            # Random Forest + PCA comparison
-python -m pytest -q tests/test_regression_baseline.py tests/test_regression_pca.py tests/test_main.py
+python main.py baseline --task regression --model xgboost             # XGBoost 5-fold CV
+python main.py evaluate --task regression --model xgboost             # XGBoost validation metrics
+python main.py tune --task regression --model xgboost                 # XGBoost tuning
+python main.py compare --task regression                              # unified comparison, selection & final test evaluation
+python main.py predict --task regression                              # saved-artifact ADR prediction (--input bookings.json/.csv)
+python -m pytest -q --ignore=tests/test_clustering.py
 ```
 
-Results go to `outputs/regression/Milestone 2/` and `outputs/regression/pca/`. Active split data is in `src/data/regression_data/Milestone 2/`.
+Results go to `outputs/regression/Milestone 2/` (including `comparison/`) and `outputs/regression/pca/`. Active split data is in `src/data/regression_data/Milestone 2/`.
 
 ## Clustering (Task C): baseline, Milestone 1
 

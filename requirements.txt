@@ -7,4 +7,5 @@ pytest
 joblib
 python-dotenv
 xgboost
+optuna
 streamlit

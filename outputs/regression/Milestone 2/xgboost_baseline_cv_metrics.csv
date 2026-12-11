@@ -1,0 +1,2 @@
+model,config,feature_set,n_features,n_train,cv_folds,cv_MAE_mean,cv_MAE_std,cv_RMSE_mean,cv_RMSE_std,cv_R2_mean,cv_R2_std,train_R2_mean,fit_time_per_fold_s,total_time_s
+xgboost,baseline (untuned),"Milestone 2 splits (train-only CV, validation held for selection)",51,35392,5,11.588700549679032,0.18011223975865295,17.386295899511534,0.30791679646916903,0.8055082128243651,0.006615332036173426,0.8775595786056254,0.6693566322326661,3.7897947000001295
