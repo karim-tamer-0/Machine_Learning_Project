@@ -104,15 +104,26 @@ def test_regression_tune_random_forest_is_dispatched(monkeypatch):
     assert called == ["random_forest"]
 
 
-def test_regression_tune_all_runs_linear_and_random_forest(monkeypatch):
+def test_regression_tune_xgboost_is_dispatched(monkeypatch):
+    import src.regression.xgboost_tuning as xgboost_tuning
+
+    called = []
+    monkeypatch.setattr(xgboost_tuning, "run_tuning", lambda: called.append("xgboost"))
+    main(["tune", "--task", "regression", "--model", "xgboost"])
+    assert called == ["xgboost"]
+
+
+def test_regression_tune_all_runs_linear_random_forest_and_xgboost(monkeypatch):
     import src.regression.linear_tuning as linear_tuning
     import src.regression.random_forest_tuning as random_forest_tuning
+    import src.regression.xgboost_tuning as xgboost_tuning
 
     called = []
     monkeypatch.setattr(linear_tuning, "run_all_tuning", lambda: called.append("linear"))
     monkeypatch.setattr(random_forest_tuning, "run_tuning", lambda: called.append("random_forest"))
+    monkeypatch.setattr(xgboost_tuning, "run_tuning", lambda: called.append("xgboost"))
     main(["tune", "--task", "regression", "--model", "all"])
-    assert called == ["linear", "random_forest"]
+    assert called == ["linear", "random_forest", "xgboost"]
 
 
 def test_regression_tune_rejects_unknown_model(monkeypatch):
@@ -126,3 +137,25 @@ def test_regression_tune_rejects_unknown_model(monkeypatch):
     with pytest.raises(SystemExit, match="Regression tuning supports"):
         main(["tune", "--task", "regression", "--model", "svr"])
     assert called == []
+
+
+def test_regression_compare_is_dispatched(monkeypatch):
+    import src.regression.comparison as reg_comp
+
+    called = {}
+    monkeypatch.setattr(reg_comp, "run_comparison", lambda: called.update(ran=True))
+    main(["compare", "--task", "regression"])
+    assert called["ran"]
+
+
+def test_regression_predict_is_dispatched(monkeypatch):
+    import src.inference.regression_inference as reg_inf
+
+    called = {}
+    monkeypatch.setattr(
+        reg_inf,
+        "run_cli_prediction",
+        lambda input_path=None, output_path=None: called.update(inp=input_path, out=output_path),
+    )
+    main(["predict", "--task", "regression", "--input", "sample.json", "--output", "pred.csv"])
+    assert called == {"inp": "sample.json", "out": "pred.csv"}

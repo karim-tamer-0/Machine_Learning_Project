@@ -44,12 +44,17 @@ def cmd_baseline(args):
     elif args.model == "random_forest":
         from src.regression.random_forest import run_baseline_cv
         run_baseline_cv()
+    elif args.model == "xgboost":
+        from src.regression.xgboost_regressor import run_baseline_cv
+        run_baseline_cv()
     else:
         from src.regression.baseline_M2 import run_baseline_cv
         run_baseline_cv(args.model)
         if args.model == "all":
             from src.regression.random_forest import run_baseline_cv as run_rf_cv
+            from src.regression.xgboost_regressor import run_baseline_cv as run_xgb_cv
             run_rf_cv()
+            run_xgb_cv()
 
 
 def cmd_evaluate(args):
@@ -61,16 +66,21 @@ def cmd_evaluate(args):
     elif args.model == "random_forest":
         from src.regression.random_forest import run_validation_report
         run_validation_report()
+    elif args.model == "xgboost":
+        from src.regression.xgboost_regressor import run_validation_report
+        run_validation_report()
     else:
         from src.regression.baseline_M2 import run_validation_report
         run_validation_report(args.model)
         if args.model == "all":
             from src.regression.random_forest import run_validation_report as run_rf_report
+            from src.regression.xgboost_regressor import run_validation_report as run_xgb_report
             run_rf_report()
+            run_xgb_report()
 
 
 def cmd_tune(args):
-    """Hyperparameter tuning (regression: Ridge/Lasso/ElasticNet and Random Forest)."""
+    """Hyperparameter tuning (regression: Ridge/Lasso/ElasticNet, Random Forest, XGBoost)."""
     _require_task(args, ["regression"])
     linear = ("ridge", "lasso", "elasticnet")
     if args.model in linear:
@@ -79,14 +89,19 @@ def cmd_tune(args):
     elif args.model == "random_forest":
         from src.regression.random_forest_tuning import run_tuning
         run_tuning()
+    elif args.model == "xgboost":
+        from src.regression.xgboost_tuning import run_tuning as run_xgb_tuning
+        run_xgb_tuning()
     elif args.model == "all":
         from src.regression.linear_tuning import run_all_tuning
         from src.regression.random_forest_tuning import run_tuning
+        from src.regression.xgboost_tuning import run_tuning as run_xgb_tuning
         run_all_tuning()
         run_tuning()
+        run_xgb_tuning()
     else:
         raise SystemExit(
-            "Regression tuning supports: ridge, lasso, elasticnet, random_forest, all."
+            "Regression tuning supports: ridge, lasso, elasticnet, random_forest, xgboost, all."
         )
 
 
@@ -102,6 +117,24 @@ def cmd_pca(args):
     else:
         from src.regression.pca_analysis import run_pca_analysis
         run_pca_analysis()
+
+
+def cmd_compare(args):
+    """Compare baseline vs tuned models, select the deployed model, and evaluate final test set."""
+    _require_task(args, ["regression", "classification"])
+    if args.task == "classification":
+        from src.classification.comparison import run_comparison
+        run_comparison()
+    else:
+        from src.regression.comparison import run_comparison
+        run_comparison()
+
+
+def cmd_predict(args):
+    """Run inference on raw booking records using saved preprocessing and model artifacts."""
+    _require_task(args, ["regression"])
+    from src.inference.regression_inference import run_cli_prediction
+    run_cli_prediction(input_path=args.input, output_path=args.output)
 
 
 def cmd_cluster(args):
@@ -120,8 +153,9 @@ def cmd_cluster(args):
 COMMANDS = {
     "baseline": (cmd_baseline, "untuned baselines with cross-validation (training set)"),
     "evaluate": (cmd_evaluate, "validation-set metrics and figures"),
-    "tune": (cmd_tune, "hyperparameter tuning on the training-set CV (regression: ridge, lasso, elasticnet, random_forest)"),
+    "tune": (cmd_tune, "hyperparameter tuning on the training-set CV (regression: ridge, lasso, elasticnet, random_forest, xgboost)"),
     "pca": (cmd_pca, "PCA explained variance, projections, and regression comparison"),
+    "compare": (cmd_compare, "unified model comparison, selection, and final test-set evaluation"),
 }
 
 
@@ -136,11 +170,16 @@ def build_parser():
             default="all",
             help=(
                 "model name or 'all' "
-                "(classification: logistic_regression, random_forest; "
-                "regression: linear_regression)"
+                "(classification: logistic_regression, random_forest, xgboost, ...; "
+                "regression: linear_regression, ridge, lasso, elasticnet, random_forest, xgboost)"
             ),
         )
         p.set_defaults(func=func)
+    pr = sub.add_parser("predict", help="predict ADR using saved preprocessing and model artifacts")
+    pr.add_argument("--task", choices=TASKS, default="regression")
+    pr.add_argument("--input", default=None, help="path to JSON or CSV booking inputs (default: sample booking)")
+    pr.add_argument("--output", default=None, help="optional path to save prediction CSV")
+    pr.set_defaults(func=cmd_predict)
     cl = sub.add_parser("cluster", help="clustering baseline (K-Means, unsupervised)")
     cl.add_argument("--algorithm", default="kmeans", help="clustering algorithm (kmeans)")
     cl.add_argument("--representation", default="v1",
