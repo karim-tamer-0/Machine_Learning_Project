@@ -1,0 +1,206 @@
+"""Optuna Bayesian hyperparameter tuning for the ADR XGBoost Regressor (Milestone 2).
+
+Protocol
+--------
+* Optimiser: Optuna Tree-structured Parzen Estimator (`TPESampler(seed=42)`).
+* Cross-validation: 5-fold KFold (`shuffle=True, random_state=42`) strictly on the
+  TRAINING split (`X_train, y_train`).
+* Objective metric: minimise mean 5-fold CV RMSE (while also recording fold MAE and R2).
+* After Optuna selects the best hyperparameters on training CV, both the untuned
+  baseline XGBoost model and the Optuna-tuned XGBoost model are fitted on `X_train`
+  and compared side-by-side on the validation split (`xgboost_baseline_vs_tuned.csv`).
+* The locked test split is never loaded here.
+
+Run from the repository root:
+
+    python main.py tune --task regression --model xgboost
+"""
+import json
+import time
+from pathlib import Path
+
+import joblib
+import optuna
+import pandas as pd
+from sklearn.model_selection import KFold, cross_validate
+
+from src.regression.baseline_M2 import (
+    DATA_DIR,
+    OUTPUT_DIR,
+    PROJECT_ROOT,
+    SCORING,
+    load_regression_splits,
+    regression_metrics,
+)
+from src.regression.xgboost_regressor import CV_FOLDS, MODEL_NAME, RANDOM_STATE, build_model
+
+N_TRIALS = 25
+OPTIMISATION_METRIC = "RMSE"
+ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
+
+SEARCH_SPACE = {
+    "n_estimators": {"type": "int", "low": 150, "high": 600},
+    "max_depth": {"type": "int", "low": 3, "high": 10},
+    "learning_rate": {"type": "float", "low": 0.01, "high": 0.25, "log": True},
+    "subsample": {"type": "float", "low": 0.6, "high": 1.0, "log": False},
+    "colsample_bytree": {"type": "float", "low": 0.5, "high": 1.0, "log": False},
+    "min_child_weight": {"type": "int", "low": 1, "high": 10},
+    "reg_lambda": {"type": "float", "low": 1e-3, "high": 10.0, "log": True},
+}
+
+
+def describe_search_space(space=None):
+    """Return a JSON-serialisable copy of the Optuna search space specification."""
+    source = SEARCH_SPACE if space is None else space
+    return {k: dict(v) for k, v in source.items()}
+
+
+def _suggest_params(trial, space):
+    params = {}
+    for name, spec in space.items():
+        kind = spec["type"]
+        if kind == "int":
+            params[name] = trial.suggest_int(name, int(spec["low"]), int(spec["high"]))
+        elif kind == "float":
+            params[name] = trial.suggest_float(
+                name, float(spec["low"]), float(spec["high"]), log=bool(spec.get("log", False))
+            )
+        elif kind == "choice":
+            params[name] = trial.suggest_categorical(name, list(spec["values"]))
+        else:
+            raise ValueError(f"Unsupported search space type '{kind}' for '{name}'.")
+    return params
+
+
+def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=None, space=None):
+    """Run Optuna TPE hyperparameter search on 5-fold train CV and compare against untuned baseline."""
+    data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
+    output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    artifact_dir = Path(artifact_dir) if artifact_dir is not None else ARTIFACT_DIR
+    space = SEARCH_SPACE if space is None else space
+
+    X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+
+    cv = KFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+
+    trial_records = []
+
+    def objective(trial):
+        params = _suggest_params(trial, space)
+        scores = cross_validate(
+            build_model(**params),
+            X_train,
+            y_train,
+            cv=cv,
+            scoring=SCORING,
+            return_train_score=False,
+            n_jobs=1,
+        )
+        record = {"trial": trial.number}
+        for p_name, p_val in params.items():
+            record[f"param_{p_name}"] = p_val
+        for metric in SCORING:
+            sign = 1.0 if metric == "R2" else -1.0
+            vals = sign * scores[f"test_{metric}"]
+            record[f"mean_test_{metric}"] = float(vals.mean())
+            record[f"std_test_{metric}"] = float(vals.std())
+        record["mean_fit_time"] = float(scores["fit_time"].mean())
+        trial_records.append(record)
+        return record[f"mean_test_{OPTIMISATION_METRIC}"]
+
+    sampler = optuna.samplers.TPESampler(seed=RANDOM_STATE)
+    study = optuna.create_study(direction="minimize", sampler=sampler)
+    started = time.perf_counter()
+    study.optimize(objective, n_trials=n_trials)
+    search_time = time.perf_counter() - started
+
+    results = pd.DataFrame(trial_records).sort_values(
+        f"mean_test_{OPTIMISATION_METRIC}", ascending=True
+    ).reset_index(drop=True)
+    results[f"rank_test_{OPTIMISATION_METRIC}"] = range(1, len(results) + 1)
+    results.to_csv(output_dir / f"{MODEL_NAME}_tuning_cv_results.csv", index=False)
+
+    best_row = results.iloc[0]
+    best_params = {
+        k: (int(v) if space[k]["type"] == "int" else (float(v) if space[k]["type"] == "float" else v))
+        for k, v in study.best_params.items()
+    }
+
+    summary = {
+        "model": MODEL_NAME,
+        "optimiser": "Optuna (TPESampler)",
+        "optimisation_metric": OPTIMISATION_METRIC,
+        "cv_folds": CV_FOLDS,
+        "n_trials": n_trials,
+        "seed": RANDOM_STATE,
+        "search_time_s": search_time,
+        "search_space": describe_search_space(space),
+        "best_params": best_params,
+        "best_cv_RMSE": float(best_row["mean_test_RMSE"]),
+        "best_cv_MAE": float(best_row["mean_test_MAE"]),
+        "best_cv_R2": float(best_row["mean_test_R2"]),
+    }
+    (output_dir / f"{MODEL_NAME}_tuning_best.json").write_text(json.dumps(summary, indent=2))
+
+    best_cv = {
+        "cv_MAE_mean": float(best_row["mean_test_MAE"]),
+        "cv_MAE_std": float(best_row["std_test_MAE"]),
+        "cv_RMSE_mean": float(best_row["mean_test_RMSE"]),
+        "cv_RMSE_std": float(best_row["std_test_RMSE"]),
+        "cv_R2_mean": float(best_row["mean_test_R2"]),
+        "cv_R2_std": float(best_row["std_test_R2"]),
+    }
+
+    baseline_cv_path = output_dir / f"{MODEL_NAME}_baseline_cv_metrics.csv"
+    if baseline_cv_path.exists():
+        b_series = pd.read_csv(baseline_cv_path).iloc[0]
+        baseline_cv = {k: float(b_series[k]) for k in best_cv if k in b_series}
+    else:
+        base_scores = cross_validate(
+            build_model(), X_train, y_train, cv=cv, scoring=SCORING, n_jobs=1
+        )
+        baseline_cv = {}
+        for metric in SCORING:
+            sign = 1.0 if metric == "R2" else -1.0
+            vals = sign * base_scores[f"test_{metric}"]
+            baseline_cv[f"cv_{metric}_mean"] = float(vals.mean())
+            baseline_cv[f"cv_{metric}_std"] = float(vals.std())
+
+    started = time.perf_counter()
+    baseline = build_model().fit(X_train, y_train)
+    baseline_fit = time.perf_counter() - started
+
+    started = time.perf_counter()
+    tuned = build_model(**best_params).fit(X_train, y_train)
+    tuned_fit = time.perf_counter() - started
+
+    rows = []
+    for config, model, fit_time, cv_stats in (
+        ("baseline (untuned)", baseline, baseline_fit, baseline_cv),
+        ("tuned", tuned, tuned_fit, best_cv),
+    ):
+        row = {"model": MODEL_NAME, "config": config, "fit_time_s": fit_time}
+        row.update(cv_stats)
+        row.update({f"train_{k}": v for k, v in regression_metrics(y_train, model.predict(X_train)).items()})
+        row.update({f"val_{k}": v for k, v in regression_metrics(y_val, model.predict(X_val)).items()})
+        row["params"] = json.dumps(best_params if config == "tuned" else {})
+        rows.append(row)
+
+    comparison = pd.DataFrame(rows)
+    comparison.to_csv(output_dir / f"{MODEL_NAME}_baseline_vs_tuned.csv", index=False)
+    joblib.dump(tuned, artifact_dir / f"regression_{MODEL_NAME}_tuned.joblib")
+
+    print("best Optuna params:", best_params)
+    print(
+        comparison[["config", "cv_RMSE_mean", "val_MAE", "val_RMSE", "val_R2", "train_R2", "fit_time_s"]]
+        .round(4)
+        .to_string(index=False)
+    )
+    return comparison
+
+
+if __name__ == "__main__":
+    run_tuning()
