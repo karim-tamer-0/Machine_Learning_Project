@@ -1,0 +1,51 @@
+==============================================================================
+Logistic Regression (tuned)
+==============================================================================
+Tuned parameters : C=14.53
+Preprocessing    : scaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.7265 +/- 0.0028       0.7267 +/- 0.0029
+   Precision         0.6344 +/- 0.0162       0.6347 +/- 0.0161
+   Recall            0.2323 +/- 0.0037       0.2334 +/- 0.0042
+   F1-score          0.3400 +/- 0.0041       0.3412 +/- 0.0049
+   ROC-AUC           0.7343 +/- 0.0076       0.7343 +/- 0.0076
+   PR-AUC            0.5549 +/- 0.0064       0.5550 +/- 0.0064
+
+2) Validation set (tuned model)
+   Metric           cutoff 0.50     cutoff 0.33
+   Accuracy              0.7327          0.6767
+   Precision             0.6511          0.4781
+   Recall                0.2561          0.7189
+   F1-score              0.3676          0.5742
+   ROC-AUC               0.7467          0.7467
+   PR-AUC                0.5742          0.5742
+   Confusion matrix [rows = actual, columns = predicted]:
+     cutoff 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,813                  433
+     actual canceled          2,347                  808
+     cutoff 0.33 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               4,770                2,476
+     actual canceled            887                2,268
+
+3) FINAL TEST SET, used once (tuned model)
+   Metric           cutoff 0.50     cutoff 0.33
+   Accuracy              0.7327          0.6879
+   Precision             0.6620          0.4899
+   Recall                0.2422          0.7083
+   F1-score              0.3547          0.5792
+   ROC-AUC               0.7504          0.7504
+   PR-AUC                0.5730          0.5730
+   Confusion matrix [rows = actual, columns = predicted]:
+     cutoff 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,429                  195
+     actual canceled          1,195                  382
+     cutoff 0.33 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,461                1,163
+     actual canceled            460                1,117
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)
