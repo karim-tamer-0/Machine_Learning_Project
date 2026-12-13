@@ -1,0 +1,80 @@
+{
+  "model": "xgboost",
+  "method": "optuna (TPE sampler)",
+  "n_trials": 50,
+  "seed": 42,
+  "optimisation_metric": "average_precision",
+  "best_cv_score": 0.6196049480241226,
+  "best_params": {
+    "model__n_estimators": 687,
+    "model__max_depth": 13,
+    "model__learning_rate": 0.010430685808058249,
+    "model__subsample": 0.8172510001484617,
+    "model__colsample_bytree": 0.5675725323685242,
+    "model__min_child_weight": 1,
+    "model__reg_lambda": 0.005328286596938837
+  },
+  "cv_metrics": {
+    "cv_accuracy_mean": 0.7443066403449592,
+    "cv_accuracy_std": 0.002980985120400391,
+    "cv_precision_mean": 0.6312554342047546,
+    "cv_precision_std": 0.005461423148514971,
+    "cv_recall_mean": 0.37723013069065287,
+    "cv_recall_std": 0.012620067579130105,
+    "cv_f1_mean": 0.47216637685888285,
+    "cv_f1_std": 0.011120549168948998,
+    "cv_roc_auc_mean": 0.7804259786913643,
+    "cv_roc_auc_std": 0.006703926031719018,
+    "cv_pr_auc_mean": 0.6196049480241226,
+    "cv_pr_auc_std": 0.008136166152972739,
+    "train_f1_mean": 0.8152495438304774
+  },
+  "validation_metrics": {
+    "accuracy": 0.7542543986155177,
+    "precision": 0.6554229372080955,
+    "recall": 0.40031695721077654,
+    "f1": 0.4970484061393152,
+    "roc_auc": 0.7928077264772126,
+    "pr_auc": 0.6477383083187281
+  },
+  "tuning_time_s": 1107.8345056999824,
+  "search_space": {
+    "model__n_estimators": {
+      "type": "int",
+      "low": 100,
+      "high": 1000
+    },
+    "model__max_depth": {
+      "type": "int",
+      "low": 3,
+      "high": 14
+    },
+    "model__learning_rate": {
+      "type": "float",
+      "low": 0.01,
+      "high": 0.3,
+      "log": true
+    },
+    "model__subsample": {
+      "type": "float",
+      "low": 0.6,
+      "high": 1.0
+    },
+    "model__colsample_bytree": {
+      "type": "float",
+      "low": 0.5,
+      "high": 1.0
+    },
+    "model__min_child_weight": {
+      "type": "int",
+      "low": 1,
+      "high": 10
+    },
+    "model__reg_lambda": {
+      "type": "float",
+      "low": 0.001,
+      "high": 10,
+      "log": true
+    }
+  }
+}
