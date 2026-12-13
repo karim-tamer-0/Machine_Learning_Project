@@ -1,0 +1,80 @@
+{
+  "model": "xgboost",
+  "method": "optuna (TPE sampler)",
+  "n_trials": 50,
+  "seed": 42,
+  "optimisation_metric": "average_precision",
+  "best_cv_score": 0.6152713342923606,
+  "best_params": {
+    "model__n_estimators": 538,
+    "model__max_depth": 10,
+    "model__learning_rate": 0.01861186037457212,
+    "model__subsample": 0.6938379386958988,
+    "model__colsample_bytree": 0.6082084574622953,
+    "model__min_child_weight": 2,
+    "model__reg_lambda": 0.2156242374912635
+  },
+  "cv_metrics": {
+    "cv_accuracy_mean": 0.7432353853398352,
+    "cv_accuracy_std": 0.0025456499576063155,
+    "cv_precision_mean": 0.6346446359107449,
+    "cv_precision_std": 0.007303854116539742,
+    "cv_recall_mean": 0.36183363020843584,
+    "cv_recall_std": 0.014014923070495029,
+    "cv_f1_mean": 0.4607123919882718,
+    "cv_f1_std": 0.011172181927122089,
+    "cv_roc_auc_mean": 0.7778771892866209,
+    "cv_roc_auc_std": 0.007018385507058186,
+    "cv_pr_auc_mean": 0.6152713342923606,
+    "cv_pr_auc_std": 0.007838530369308152,
+    "train_f1_mean": 0.6696360913115139
+  },
+  "validation_metrics": {
+    "accuracy": 0.7532929526007115,
+    "precision": 0.6599674090168387,
+    "recall": 0.38510301109350237,
+    "f1": 0.48638911128903123,
+    "roc_auc": 0.791204984180572,
+    "pr_auc": 0.6435997204528016
+  },
+  "tuning_time_s": 365.36704610002926,
+  "search_space": {
+    "model__n_estimators": {
+      "type": "int",
+      "low": 100,
+      "high": 600
+    },
+    "model__max_depth": {
+      "type": "int",
+      "low": 3,
+      "high": 10
+    },
+    "model__learning_rate": {
+      "type": "float",
+      "low": 0.01,
+      "high": 0.3,
+      "log": true
+    },
+    "model__subsample": {
+      "type": "float",
+      "low": 0.6,
+      "high": 1.0
+    },
+    "model__colsample_bytree": {
+      "type": "float",
+      "low": 0.5,
+      "high": 1.0
+    },
+    "model__min_child_weight": {
+      "type": "int",
+      "low": 1,
+      "high": 10
+    },
+    "model__reg_lambda": {
+      "type": "float",
+      "low": 0.001,
+      "high": 10,
+      "log": true
+    }
+  }
+}
