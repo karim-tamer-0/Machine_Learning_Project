@@ -3,6 +3,12 @@ import joblib
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
+# M2 - Allow direct script execution to import project packages from the repository root.
+import sys
+# M2 - Resolve the repository root from this preprocessing file's location.
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..")))
+# M2 - Import additive row-wise features without changing any existing feature.
+from src.Preprocessing.Regression.features_M2 import DEFAULT_FEATURE_GROUPS, add_engineered_features
 
 # =====================================================================
 # 1. LOAD DATA FROM `All_models_data.csv`
@@ -19,6 +25,8 @@ artifacts_dir = os.path.join(project_root, "artifacts")
 # M2 - Removed low-ADR rows have mean ADR about 5.3, which is implausible for a hotel room.
 # M2 - This fixed filter is applied equally to train/val/test and is not a fitted model parameter.
 MIN_VALID_ADR = 11.25
+# M2 - Allow engineered feature groups to be switched without editing existing preprocessing.
+enabled_feature_groups = os.environ.get("M2_FEATURE_GROUPS", ",".join(DEFAULT_FEATURE_GROUPS))
 
 # If `regression_data` or `artifacts` is an empty placeholder file, turn it into a folder
 for folder in [output_dir, artifacts_dir]:
@@ -105,6 +113,10 @@ print(f"   Max ADR among removed rows: {removed_low_adr.max()}")
 # M2 - Drop the low-ADR rows, not clip them.
 df = df.loc[~low_adr_mask].reset_index(drop=True)
 print(f"6. Row count before/after low-ADR removal: {rows_before_low_adr_removal} / {len(df)}")
+# M2 - Add the enabled row-wise engineered features after label cleaning and before splitting.
+df = add_engineered_features(df, enabled_feature_groups)
+# M2 - Report the configured groups and the resulting column count for reproducibility.
+print(f"   Engineered groups: {enabled_feature_groups}; columns now {df.shape[1]}")
 
 # Save the clean, readable dataset before splitting/scaling
 df.to_csv(os.path.join(output_dir, "regression_cleaned.csv"), index=False)
@@ -175,8 +187,12 @@ train_final.to_csv(os.path.join(output_dir, "train_regression.csv"), index=False
 val_final.to_csv(os.path.join(output_dir, "val_regression.csv"), index=False)
 test_final.to_csv(os.path.join(output_dir, "test_regression.csv"), index=False)
 
+# M2 - Store the final model input column order alongside the fitted preprocessing objects.
+feature_columns = numerical_cols + list(encoder.get_feature_names_out(categorical_cols))
+# M2 - Save the exact output feature names so inference can validate its input columns.
 joblib.dump(
-    {"scaler": scaler, "encoder": encoder, "top_10_countries": list(top_10_countries)},
+    # M2 - Include the saved feature-name order in the preprocessing artifact.
+    {"scaler": scaler, "encoder": encoder, "top_10_countries": list(top_10_countries), "feature_columns": feature_columns},
     os.path.join(artifacts_dir, "regression_preprocessor.joblib")
 )
 
