@@ -1,0 +1,60 @@
+==================================================================================
+XGBoost: untuned vs tuned with Optuna   <- SELECTED MODEL (T8)
+==================================================================================
+Tuned parameters : n_estimators=538, max_depth=10, learning_rate=0.01861, subsample=0.6938, colsample_bytree=0.6082, min_child_weight=2, reg_lambda=0.2156
+Untuned          : library default settings
+Preprocessing    : unscaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.7374 +/- 0.0031       0.7432 +/- 0.0025
+   Precision         0.6096 +/- 0.0066       0.6346 +/- 0.0073
+   Recall            0.3732 +/- 0.0114       0.3618 +/- 0.0140
+   F1-score          0.4629 +/- 0.0102       0.4607 +/- 0.0112
+   ROC-AUC           0.7687 +/- 0.0064       0.7779 +/- 0.0070
+   PR-AUC            0.6010 +/- 0.0070       0.6153 +/- 0.0078
+
+2) Validation set
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.31
+   Accuracy                0.7477            0.7533            0.7022
+   Precision               0.6371            0.6600            0.5059
+   Recall                  0.3911            0.3851            0.7832
+   F1-score                0.4847            0.4864            0.6148
+   ROC-AUC                 0.7818            0.7912            0.7912
+   PR-AUC                  0.6280            0.6436            0.6436
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,543                  703
+     actual canceled          1,921                1,234
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,620                  626
+     actual canceled          1,940                1,215
+     tuned @ 0.31 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               4,833                2,413
+     actual canceled            684                2,471
+
+3) FINAL TEST SET, used once
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.31
+   Accuracy                0.7485            0.7499            0.7060
+   Precision               0.6388            0.6547            0.5101
+   Recall                  0.3925            0.3703            0.7705
+   F1-score                0.4863            0.4731            0.6138
+   ROC-AUC                 0.7858            0.7928            0.7928
+   PR-AUC                  0.6288            0.6414            0.6414
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,274                  350
+     actual canceled            958                  619
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,316                  308
+     actual canceled            993                  584
+     tuned @ 0.31 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,457                1,167
+     actual canceled            362                1,215
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)

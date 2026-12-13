@@ -1,0 +1,60 @@
+==================================================================================
+Gaussian Naive Bayes: untuned vs tuned with Optuna
+==================================================================================
+Tuned parameters : var_smoothing=0.0677
+Untuned          : library default settings
+Preprocessing    : scaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.5427 +/- 0.0354       0.5181 +/- 0.0073
+   Precision         0.3833 +/- 0.0164       0.3712 +/- 0.0041
+   Recall            0.8223 +/- 0.0284       0.8483 +/- 0.0064
+   F1-score          0.5222 +/- 0.0118       0.5164 +/- 0.0046
+   ROC-AUC           0.6928 +/- 0.0083       0.6980 +/- 0.0072
+   PR-AUC            0.4856 +/- 0.0129       0.5029 +/- 0.0090
+
+2) Validation set
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.93
+   Accuracy                0.5651            0.5278            0.6309
+   Precision               0.3961            0.3776            0.4377
+   Recall                  0.8263            0.8590            0.7613
+   F1-score                0.5355            0.5246            0.5558
+   ROC-AUC                 0.7085            0.7144            0.7144
+   PR-AUC                  0.5025            0.5207            0.5207
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,271                3,975
+     actual canceled            548                2,607
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               2,780                4,466
+     actual canceled            445                2,710
+     tuned @ 0.93 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               4,160                3,086
+     actual canceled            753                2,402
+
+3) FINAL TEST SET, used once
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.93
+   Accuracy                0.5835            0.5366            0.6451
+   Precision               0.4064            0.3812            0.4488
+   Recall                  0.8104            0.8478            0.7483
+   F1-score                0.5413            0.5260            0.5611
+   ROC-AUC                 0.7177            0.7188            0.7188
+   PR-AUC                  0.5151            0.5269            0.5269
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               1,757                1,867
+     actual canceled            299                1,278
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               1,454                2,170
+     actual canceled            240                1,337
+     tuned @ 0.93 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,175                1,449
+     actual canceled            397                1,180
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)
