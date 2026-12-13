@@ -1,5 +1,7 @@
 # Task A (Linear Regression / ADR Prediction) - Milestone 2 Documentation
 
+> **Split-change note:** This report predates the low-ADR removal (`ADR < 11.25`) and uses the previous 51-feature split. Its PCA, Random Forest, and model results must be rerun. See `reports/ADR_outlier_handling_M2.md` for the current split and Linear Regression results.
+
 **Course:** CSE382 Introduction to Machine Learning  
 **Team:** 28  
 **Target Variable:** Average Daily Rate (`ADR`)  

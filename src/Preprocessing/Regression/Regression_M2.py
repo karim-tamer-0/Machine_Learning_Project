@@ -15,6 +15,11 @@ input_path = os.path.join(project_root, "src", "data", "All_models_data.csv")
 output_dir = os.path.join(project_root, "src", "data", "regression_data", "Milestone 2")
 artifacts_dir = os.path.join(project_root, "artifacts")
 
+# M2 - One-time label-cleaning threshold: IQR lower fence from full-dataset EDA.
+# M2 - Removed low-ADR rows have mean ADR about 5.3, which is implausible for a hotel room.
+# M2 - This fixed filter is applied equally to train/val/test and is not a fitted model parameter.
+MIN_VALID_ADR = 11.25
+
 # If `regression_data` or `artifacts` is an empty placeholder file, turn it into a folder
 for folder in [output_dir, artifacts_dir]:
     if os.path.isfile(folder):
@@ -87,6 +92,20 @@ df["Country"] = df["Country"].where(df["Country"].isin(top_10_countries), "Other
 df = df.drop_duplicates().reset_index(drop=True)
 print("4. Shape after country grouping and post-grouping deduplication:", df.shape)
 
+# M2 - Remove implausible low-ADR labels before splitting so all splits share the same filter.
+# M2 - The threshold provenance is the IQR lower fence (Q1 - 1.5 * IQR) computed during full-dataset EDA.
+rows_before_low_adr_removal = len(df)
+low_adr_mask = df["ADR"] < MIN_VALID_ADR
+removed_low_adr = df.loc[low_adr_mask, "ADR"]
+# M2 - Guard the documented EDA count of exactly 90 low-ADR rows.
+assert len(removed_low_adr) == 90, f"Expected 90 low-ADR rows, found {len(removed_low_adr)}"
+# M2 - Print the removal count and the maximum removed ADR (expected 10.0).
+print(f"5. Low-ADR rows removed (ADR < {MIN_VALID_ADR}): {len(removed_low_adr)}")
+print(f"   Max ADR among removed rows: {removed_low_adr.max()}")
+# M2 - Drop the low-ADR rows, not clip them.
+df = df.loc[~low_adr_mask].reset_index(drop=True)
+print(f"6. Row count before/after low-ADR removal: {rows_before_low_adr_removal} / {len(df)}")
+
 # Save the clean, readable dataset before splitting/scaling
 df.to_csv(os.path.join(output_dir, "regression_cleaned.csv"), index=False)
 
@@ -99,6 +118,16 @@ y = df["ADR"]
 
 X_temp, X_test, y_temp, y_test = train_test_split(X, y, test_size=0.15, random_state=42)
 X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=0.1765, random_state=42)
+
+# M2 - Print split row counts before and after using the unchanged 70/15/15 protocol.
+split_total_before = len(df)
+# M2 - All rows must be assigned to exactly one split.
+split_total_after = len(X_train) + len(X_val) + len(X_test)
+# M2 - Guard against accidental row loss or duplication during splitting.
+assert split_total_after == split_total_before
+# M2 - Report the split counts used by every downstream regression model.
+print(f"7. Split rows before/after: {split_total_before} / {split_total_after} "
+      f"(train={len(X_train)}, val={len(X_val)}, test={len(X_test)})")
 
 # =====================================================================
 # 7. ONE-HOT ENCODE CATEGORICALS & SCALE NUMERICALS (FIT ON TRAIN ONLY)
@@ -151,7 +180,8 @@ joblib.dump(
     os.path.join(artifacts_dir, "regression_preprocessor.joblib")
 )
 
-print("5. Saved preprocessed splits successfully!")
+# M2 - Renumber the completion message after adding the low-ADR and split diagnostics.
+print("8. Saved preprocessed splits successfully!")
 print("   Train shape:", train_final.shape)
 print("   Val shape  :", val_final.shape)
 print("   Test shape :", test_final.shape)

@@ -1,5 +1,7 @@
 # Task A (Regression — ADR Prediction): Preprocessing Cleanup & Baseline Fix for Milestone 2
 
+> **Split-change note:** This report predates the low-ADR removal (`ADR < 11.25`). Row counts and model results here are historical and must be rerun. See `reports/ADR_outlier_handling_M2.md` for the current split and Linear Regression results.
+
 **Author:** Ahmed Abdelbaset (`ahmedlocal` / `AhmedAbdelbaset`)
 
 **Course:** CSE 382 — Introduction to Machine Learning

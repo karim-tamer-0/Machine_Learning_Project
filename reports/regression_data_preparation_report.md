@@ -10,7 +10,9 @@
 
 This report documents the data understanding, leakage prevention audit, row-level cleaning, feature engineering, and split integrity checks for **Task A (Linear Regression / ADR Prediction)** using the active **Milestone 2** data.
 
-Milestone 2 starts from the shared cleaned booking table, rebuilds the `HasAgent` and `HasCompany` flags correctly, removes the `ADR = 5400` outlier and exact duplicates, groups rare countries into `Other` before the final deduplication and split, and then fits the one-hot encoder and scaler **strictly on the training partition**. The former post-split country-regrouping block was removed because it could recreate duplicates after the split and incorrectly restore `Country_USA`.
+Milestone 2 starts from the shared cleaned booking table, rebuilds the `HasAgent` and `HasCompany` flags correctly, removes the `ADR = 5400` outlier and exact duplicates, groups rare countries into `Other` before the final deduplication and split, removes implausible low-ADR labels (`ADR < 11.25`) before splitting, and then fits the one-hot encoder and scaler **strictly on the training partition**. The former post-split country-regrouping block was removed because it could recreate duplicates after the split and incorrectly restore `Country_USA`.
+
+**Post-split-change note:** the low-ADR filter changed the row counts and regenerated the splits. The Linear Regression baseline below reflects the regenerated data; the PCA, Random Forest, and XGBoost sections are retained as historical results and must be rerun before being reported as current. See `reports/ADR_outlier_handling_M2.md`.
 
 ## 2. Prediction Point & Feature Eligibility (Leakage Audit)
 
@@ -51,9 +53,10 @@ Sparse behavioral features were preserved rather than dropped by an arbitrary th
 3. **Duplicate removal before splitting:** remove exact duplicate rows from the cleaned table.
 4. **Country grouping:** group countries outside the fixed top 10 (`PRT`, `FRA`, `GBR`, `DEU`, `ESP`, `ITA`, `BEL`, `BRA`, `NLD`, `USA`) into `Other`.
 5. **Duplicate removal after grouping:** remove any new exact duplicates created by grouping.
-6. **Split:** create 70% / 15% / 15% train/validation/test partitions with seed 42.
-7. **Verification:** confirm zero duplicate rows within each split and zero overlap across splits.
-8. **Fit transformations:** fit the one-hot encoder and scaler on the training split only.
+6. **Low-ADR label cleaning:** remove rows with `ADR < 11.25` (the IQR lower fence from EDA) before splitting so the same filter applies to train, validation, and test.
+7. **Split:** create 70% / 15% / 15% train/validation/test partitions with seed 42.
+8. **Verification:** confirm zero duplicate rows within each split and zero overlap across splits.
+9. **Fit transformations:** fit the one-hot encoder and scaler on the training split only.
 
 The old pipeline grouped rare countries **after** splitting, which could create identical rows across partitions. Milestone 2 groups before the final deduplication and split, then removes the post-split regrouping block entirely.
 
@@ -62,13 +65,14 @@ The old pipeline grouped rare countries **after** splitting, which could create 
 - Raw `H2.csv`: 79,330 rows.
 - Shared upstream-cleaned input: 78,092 rows.
 - After `ADR <= 0`, outlier removal, and exact duplicate removal: 50,799 rows.
-- After rare-country grouping and final duplicate removal: **50,563 rows** (`regression_cleaned.csv`, 25 columns).
-- Final split sizes: **35,392 train / 7,586 validation / 7,585 test** rows, each with 52 columns (51 features plus `ADR`).
+- After rare-country grouping and final duplicate removal: 50,563 rows.
+- After low-ADR removal (`ADR < 11.25`): **50,473 rows** (`regression_cleaned.csv`, 25 columns).
+- Final split sizes: **35,329 train / 7,573 validation / 7,571 test** rows, each with 53 columns (52 features plus `ADR`).
 
 `HasAgent` and `HasCompany` counts in the cleaned table:
 
-- `HasAgent`: 45,802 ones, 4,761 zeros.
-- `HasCompany`: 2,314 ones, 48,249 zeros.
+- `HasAgent`: 45,748 ones, 4,725 zeros.
+- `HasCompany`: 2,309 ones, 48,164 zeros.
 
 ## 5. Feature Engineering & Preprocessing Pipeline
 
@@ -83,16 +87,16 @@ The old pipeline grouped rare countries **after** splitting, which could create 
 
 The Milestone 2 cleaned table is partitioned with `random_state=42` into:
 
-- **Training set (70%):** 35,392 rows, used to fit the encoder, scaler, and regression weights.
-- **Validation set (15%):** 7,586 rows, used for model selection and evaluation.
-- **Test set (15%):** 7,585 rows, locked until final evaluation.
+- **Training set (70%):** 35,329 rows, used to fit the encoder, scaler, and regression weights.
+- **Validation set (15%):** 7,573 rows, used for model selection and evaluation.
+- **Test set (15%):** 7,571 rows, locked until final evaluation.
 
 All split matrices are saved under `src/data/regression_data/Milestone 2/`:
 
-- `train_regression.csv` (35,392 x 52)
-- `val_regression.csv` (7,586 x 52)
-- `test_regression.csv` (7,585 x 52)
-- `regression_cleaned.csv` (50,563 x 25)
+- `train_regression.csv` (35,329 x 53)
+- `val_regression.csv` (7,573 x 53)
+- `test_regression.csv` (7,571 x 53)
+- `regression_cleaned.csv` (50,473 x 25)
 
 `Regression_M2.py` verifies zero duplicate rows within each split and zero overlap across train/validation/test. Only `src/data/regression_data/Milestone 2/` is active; the superseded Version 2 and Version 3 folders were removed from the repository and archived locally for reference.
 
@@ -102,10 +106,13 @@ All split matrices are saved under `src/data/regression_data/Milestone 2/`:
 
 | Evaluation stage | MAE ($) | MSE | RMSE ($) | R² |
 |-|:-:|:-:|:-:|:-:|
-| 5-fold CV (train) | 18.9506 ± 0.2428 | - | 25.1082 ± 0.4294 | 0.5944 ± 0.0122 |
-| Validation | 18.9400 | 638.2915 | 25.2644 | 0.6075 |
+| 5-fold CV (train) | 18.9085 ± 0.2294 | 630.2059 ± 26.0333 | 25.0987 ± 0.5113 | 0.5963 ± 0.0100 |
+| Validation | 18.6155 | 616.0955 | 24.8213 | 0.6025 |
+| Final Locked Test (`n=7,571`, no cap) | 18.8313 | 613.1626 | 24.7621 | 0.6063 |
 
 ### PCA (Linear Regression, Validation)
+
+Historical results below are from the previous split and must be rerun on the regenerated data.
 
 | Representation | Components | Val MAE ($) | Val RMSE ($) | Val R² |
 |-|:-:|:-:|:-:|:-:|
@@ -119,6 +126,8 @@ All split matrices are saved under `src/data/regression_data/Milestone 2/`:
 | PCA 2 components | 2 | 28.4763 | 37.7235 | 0.1249 |
 
 ### Random Forest & XGBoost Ensembles
+
+Historical results below are from the previous split and must be rerun on the regenerated data.
 
 | Model | Stage | MAE ($) | RMSE ($) | R² |
 |-|-|:-:|:-:|:-:|
