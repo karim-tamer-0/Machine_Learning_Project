@@ -1,0 +1,51 @@
+==============================================================================
+Gaussian Naive Bayes (tuned)
+==============================================================================
+Tuned parameters : var_smoothing=0.02478
+Preprocessing    : scaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.5427 +/- 0.0354       0.5460 +/- 0.0075
+   Precision         0.3833 +/- 0.0164       0.3848 +/- 0.0050
+   Recall            0.8223 +/- 0.0284       0.8295 +/- 0.0102
+   F1-score          0.5222 +/- 0.0118       0.5257 +/- 0.0062
+   ROC-AUC           0.6928 +/- 0.0083       0.6992 +/- 0.0077
+   PR-AUC            0.4856 +/- 0.0129       0.4997 +/- 0.0101
+
+2) Validation set (tuned model)
+   Metric           cutoff 0.50     cutoff 0.92
+   Accuracy              0.5547          0.6149
+   Precision             0.3910          0.4273
+   Recall                0.8396          0.7914
+   F1-score              0.5335          0.5550
+   ROC-AUC               0.7159          0.7159
+   PR-AUC                0.5167          0.5167
+   Confusion matrix [rows = actual, columns = predicted]:
+     cutoff 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,120                4,126
+     actual canceled            506                2,649
+     cutoff 0.92 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               3,899                3,347
+     actual canceled            658                2,497
+
+3) FINAL TEST SET, used once (tuned model)
+   Metric           cutoff 0.50     cutoff 0.92
+   Accuracy              0.5649          0.6308
+   Precision             0.3957          0.4387
+   Recall                0.8250          0.7787
+   F1-score              0.5348          0.5612
+   ROC-AUC               0.7213          0.7213
+   PR-AUC                0.5258          0.5258
+   Confusion matrix [rows = actual, columns = predicted]:
+     cutoff 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               1,637                1,987
+     actual canceled            276                1,301
+     cutoff 0.92 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,053                1,571
+     actual canceled            349                1,228
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)
