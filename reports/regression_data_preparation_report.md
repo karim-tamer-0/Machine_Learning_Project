@@ -14,6 +14,8 @@ Milestone 2 starts from the shared cleaned booking table, rebuilds the `HasAgent
 
 **Post-split-change note:** the low-ADR filter changed the row counts and regenerated the splits. The Linear Regression baseline below reflects the regenerated data; the PCA, Random Forest, and XGBoost sections are retained as historical results and must be rerun before being reported as current. See `reports/ADR_outlier_handling_M2.md`.
 
+**Feature-engineering update:** the active regression matrix now adds selected row-wise groups B+D, changing the split shape from 52 to 57 predictors (58 CSV columns including `ADR`); the cleaned CSV has 30 columns. Shape and metric references to 61, 62, 52, 53, or 51 below are historical and must be rerun. See `reports/ADR_feature_engineering_M2.md`.
+
 ## 2. Prediction Point & Feature Eligibility (Leakage Audit)
 
 The prediction point is **at initial booking creation in the hotel Property Management System (PMS)**. Any variable recorded after the initial request, or reflecting final stay outcomes, is excluded.
@@ -68,6 +70,7 @@ The old pipeline grouped rare countries **after** splitting, which could create 
 - After rare-country grouping and final duplicate removal: 50,563 rows.
 - After low-ADR removal (`ADR < 11.25`): **50,473 rows** (`regression_cleaned.csv`, 25 columns).
 - Final split sizes: **35,329 train / 7,573 validation / 7,571 test** rows, each with 53 columns (52 features plus `ADR`).
+- **Current B+D update:** the active split now has 58 columns (57 features plus `ADR`), and `regression_cleaned.csv` has 30 columns. The 52-feature/53-column counts in this historical section are not current.
 
 `HasAgent` and `HasCompany` counts in the cleaned table:
 

@@ -71,7 +71,7 @@ Row-count trail:
 | Validation split | 7,573 |
 | Test split | 7,571 |
 
-The regenerated split now has **52 features plus `ADR` (53 CSV columns)**. The additional feature is `MarketSegment_Undefined`, which appears in the new training partition; downstream models must be rerun.
+After the earlier low-ADR change the split had **52 features plus `ADR` (53 CSV columns)**, including `MarketSegment_Undefined`. The current split now has **57 features plus `ADR` (58 CSV columns)** after selecting engineered groups B+D; downstream models must be rerun.
 
 ## 4. Before/After Low-ADR Removal
 
@@ -87,6 +87,8 @@ The regenerated split now has **52 features plus `ADR` (53 CSV columns)**. The a
 
 ### Untuned OLS baseline comparison
 
+The numbers in this subsection were computed on the earlier **52-feature** matrix. They are retained as historical results.
+
 The "before" results are the committed baseline on the old split. The old CV MSE was recomputed from the committed old training split because the earlier saved CV table did not include MSE.
 
 | Evaluation | Metric | Before removal | After removal (no cap) | Change |
@@ -100,7 +102,21 @@ The "before" results are the committed baseline on the old split. The old CV MSE
 | Validation | RMSE | 25.2644 | 24.8213 | -0.4431 |
 | Validation | R2 | 0.6075 | 0.6025 | -0.0050 |
 
-Interpretation:
+### Untuned OLS on the current 57-feature B+D matrix
+
+The current matrix includes the selected engineered groups B+D, with all engineered columns standardized by the train-fitted scaler. The test split was not evaluated. The 61-feature A+B+D column is retained as the prior candidate result.
+
+| Evaluation | Metric | 52-feature result | 61-feature A+B+D (prior) | 57-feature B+D (current) |
+|-|-|:-:|:-:|:-:|
+| 5-fold CV | RMSE | 25.0987 +/- 0.5113 | 24.6894 +/- 0.5276 | 24.7131 +/- 0.5335 |
+| Validation | MAE | 18.6155 | 18.1188 | 18.1256 |
+| Validation | MSE | 616.0955 | 593.5993 | 594.5723 |
+| Validation | RMSE | 24.8213 | 24.3639 | 24.3839 |
+| Validation | R2 | 0.6025 | 0.6170 | 0.6164 |
+
+B+D improves CV RMSE by `0.3856`, validation RMSE by `0.4375`, and validation R² by `0.0139` versus the 52-feature matrix. It is nearly identical to the prior A+B+D result, with a small expected loss because the cross-model selection chose the smaller B+D set.
+
+Interpretation of the original 52-feature table:
 
 - CV R2 increased slightly after removing the low-ADR rows.
 - Validation R2 decreased slightly, even though validation MAE, MSE, and RMSE all improved.
@@ -135,6 +151,8 @@ The test set was evaluated **once**, after selecting the no-cap variant. No test
 | R2 | 0.6063 |
 | Test rows | 7,571 |
 
+**Historical note:** these test metrics are from the earlier **52-feature** matrix and are not B+D results. They were not rerun for the current 57-feature matrix; no B+D test evaluation has been performed.
+
 Outputs:
 
 - `outputs/regression/Milestone 2/adr_cap_experiment.csv`
@@ -151,7 +169,7 @@ The 350 and 300 caps are applied to the training set only and selected using val
 
 ## 8. Downstream Impact
 
-Because the split changed, the teammate's **Random Forest** and **PCA** results, plus XGBoost/tuning/comparison outputs, must be rerun on the regenerated Milestone 2 data before being reported as current. Only the Linear Regression baseline and the ADR cap experiment above are current after this change.
+Because the split and feature count changed, the teammate's **Random Forest** and **Random Forest PCA** results, plus comparison outputs, must be rerun on the current 57-feature Milestone 2 data before being reported as current. The baseline Linear Regression, Linear Regression PCA, and XGBoost/tuning results have been rerun on the current B+D matrix; the ADR cap experiment above remains the earlier 52-feature comparison.
 
 Reproduce the current baseline and experiment:
 
