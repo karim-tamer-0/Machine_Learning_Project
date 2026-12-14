@@ -18,11 +18,14 @@ def test_regression_metrics_are_exact_for_perfect_predictions():
 
 def test_milestone_2_shapes_and_repaired_flags():
     X_train, X_val, y_train, y_val = baseline_M2.load_regression_splits()
-    assert X_train.shape == (35329, 52)
-    assert X_val.shape == (7573, 52)
+    # M2 - Lock the active B+D train feature count.
+    assert X_train.shape == (35329, 57)
+    # M2 - Lock the active B+D validation feature count.
+    assert X_val.shape == (7573, 57)
     assert len(y_train) == 35329 and len(y_val) == 7573
     cleaned = pd.read_csv(baseline_M2.DATA_DIR / "regression_cleaned.csv")
-    assert cleaned.shape[0] == 50473
+    # M2 - Lock the active cleaned row and column counts.
+    assert cleaned.shape == (50473, 30)
     assert cleaned["ADR"].min() >= 11.25
     for column in ("HasAgent", "HasCompany"):
         assert column in X_train.columns
@@ -34,6 +37,38 @@ def test_milestone_2_shapes_and_repaired_flags():
     assert all(column == column.rstrip() for column in X_train.columns)
     assert not X_train.isna().any().any()
     assert not X_val.isna().any().any()
+    # M2 - List the selected engineered feature groups.
+    engineered = {
+        # M2 - Group B measures arrival timing.
+        "arrival_dow", "arrival_dayofyear", "arrival_is_weekend",
+        # M2 - Group D measures booking timing.
+        "booking_month", "booking_dow",
+    # M2 - Close the engineered feature set.
+    }
+    # M2 - All selected engineered columns must be present.
+    assert engineered.issubset(X_train.columns)
+    # M2 - Group A must not be active in the selected B+D matrix.
+    assert "total_guests" not in X_train.columns
+    # M2 - Group C must not be active in the selected B+D matrix.
+    assert "departure_dow" not in X_train.columns
+    # M2 - Arrival day-of-week must be a valid 0-6 value.
+    assert cleaned["arrival_dow"].between(0, 6).all()
+    # M2 - Booking month must be a valid 1-12 value.
+    assert cleaned["booking_month"].between(1, 12).all()
+    # M2 - Verify engineered columns are standardized on train like existing numeric columns.
+    scaled_engineered = [
+        # M2 - Group B engineered columns.
+        "arrival_dow", "arrival_dayofyear", "arrival_is_weekend",
+        # M2 - Group D engineered columns.
+        "booking_month", "booking_dow",
+    # M2 - Close the scaled engineered column list.
+    ]
+    # M2 - Check each engineered column uses the train-fitted scaler.
+    for column in scaled_engineered:
+        # M2 - Scaled train columns should have mean approximately zero.
+        assert abs(float(X_train[column].mean())) < 1e-10
+        # M2 - Scaled train columns should have standard deviation approximately one.
+        assert abs(float(X_train[column].std()) - 1.0) < 1e-3
 
 
 def test_milestone_2_splits_are_disjoint():
@@ -41,9 +76,12 @@ def test_milestone_2_splits_are_disjoint():
     val = pd.read_csv(baseline_M2.DATA_DIR / "val_regression.csv")
     test = pd.read_csv(baseline_M2.DATA_DIR / "test_regression.csv")
 
-    assert train.shape == (35329, 53)
-    assert val.shape == (7573, 53)
-    assert test.shape == (7571, 53)
+    # M2 - Lock the active train CSV shape.
+    assert train.shape == (35329, 58)
+    # M2 - Lock the active validation CSV shape.
+    assert val.shape == (7573, 58)
+    # M2 - Lock the active test CSV shape without evaluating the model.
+    assert test.shape == (7571, 58)
     assert train.duplicated().sum() == 0
     assert val.duplicated().sum() == 0
     assert test.duplicated().sum() == 0

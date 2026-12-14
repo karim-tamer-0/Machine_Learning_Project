@@ -39,9 +39,7 @@ SCORING = {
     "RMSE": "neg_root_mean_squared_error",
     "R2": "r2",
 }
-# M2 - Train-only ADR cap config: None (no cap), 350, or 300.
 ADR_CAP = None
-# M2 - Candidate caps for the validation/CV-only outlier sensitivity experiment.
 ADR_CAP_VARIANTS = (None, 350, 300)
 
 
@@ -76,13 +74,10 @@ def load_regression_splits(data_dir=None):
     return X_train, X_val, y_train, y_val
 
 
-# M2 - Apply a train-only ADR cap by dropping rows, not clipping values.
-# M2 - Validation and test are never passed through this function.
 def apply_train_adr_cap(X_train, y_train, adr_cap=None):
     """Drop training rows with ADR above adr_cap; return the capped train split."""
     if adr_cap is None:
         return X_train, y_train
-    # M2 - Reject nonsensical cap values early.
     if not isinstance(adr_cap, (int, float)) or adr_cap <= 0:
         raise SystemExit(f"ADR cap must be None or a positive number, got {adr_cap!r}.")
     keep = y_train <= adr_cap
@@ -126,7 +121,6 @@ def run_baseline_cv(model_name="all", data_dir=None, output_dir=None, adr_cap=AD
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     X_train, _, y_train, _ = load_regression_splits(data_dir)
-    # M2 - Apply the train-only ADR cap before cross-validation.
     X_train, y_train = apply_train_adr_cap(X_train, y_train, adr_cap)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -143,7 +137,6 @@ def run_baseline_cv(model_name="all", data_dir=None, output_dir=None, adr_cap=AD
     )
     row = {
         "model": MODEL_NAME,
-        # M2 - Record which train-only ADR cap produced these CV metrics.
         "config": "baseline (untuned, train ADR cap=none)" if adr_cap is None
         else f"baseline (untuned, train ADR cap={adr_cap:g})",
         "feature_set": "Milestone 2 (repaired HasAgent/HasCompany, stripped strings, pre-split deduplicated)",
@@ -163,7 +156,6 @@ def run_baseline_cv(model_name="all", data_dir=None, output_dir=None, adr_cap=AD
     row["total_time_s"] = time.perf_counter() - started
 
     table = pd.DataFrame([row])
-    # M2 - Keep capped variants separate from the primary no-cap baseline output.
     suffix = "" if adr_cap is None else f"_cap_{adr_cap:g}"
     path = output_dir / f"baseline_cv_metrics{suffix}.csv"
     table.to_csv(path, index=False)
@@ -178,7 +170,6 @@ def run_validation_report(model_name="all", data_dir=None, output_dir=None, adr_
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
-    # M2 - Apply the train-only ADR cap before fitting; validation is untouched.
     X_train, y_train = apply_train_adr_cap(X_train, y_train, adr_cap)
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -193,7 +184,6 @@ def run_validation_report(model_name="all", data_dir=None, output_dir=None, adr_
     val_metrics = regression_metrics(y_val, val_pred)
     row = {
         "model": MODEL_NAME,
-        # M2 - Record which train-only ADR cap produced these validation metrics.
         "config": "baseline (untuned, train ADR cap=none)" if adr_cap is None
         else f"baseline (untuned, train ADR cap={adr_cap:g})",
         "feature_set": "Milestone 2 (repaired HasAgent/HasCompany, stripped strings, pre-split deduplicated)",
@@ -207,7 +197,6 @@ def run_validation_report(model_name="all", data_dir=None, output_dir=None, adr_
     row.update({f"val_{metric}": value for metric, value in val_metrics.items()})
 
     table = pd.DataFrame([row])
-    # M2 - Keep capped variants separate from the primary no-cap baseline output.
     suffix = "" if adr_cap is None else f"_cap_{adr_cap:g}"
     metrics_path = output_dir / f"baseline_validation_metrics{suffix}.csv"
     table.to_csv(metrics_path, index=False)
@@ -252,8 +241,6 @@ def run_validation_report(model_name="all", data_dir=None, output_dir=None, adr_
     return table
 
 
-# M2 - Compare train-only ADR caps using validation and five-fold CV only.
-# M2 - This function deliberately never loads test_regression.csv.
 def run_adr_cap_experiment(data_dir=None, output_dir=None, caps=ADR_CAP_VARIANTS):
     """Score no-cap and train-only ADR caps on validation and 5-fold CV."""
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
@@ -263,12 +250,10 @@ def run_adr_cap_experiment(data_dir=None, output_dir=None, caps=ADR_CAP_VARIANTS
 
     rows = []
     for adr_cap in caps:
-        # M2 - Drop train rows above the cap; validation stays unchanged.
         X_train, y_train = apply_train_adr_cap(
             X_train_original, y_train_original, adr_cap
         )
         cv = KFold(n_splits=5, shuffle=True, random_state=42)
-        # M2 - Five-fold CV on the capped training split judges whether gaps exceed fold noise.
         cv_result = cross_validate(
             build_pipeline(),
             X_train,
@@ -277,7 +262,6 @@ def run_adr_cap_experiment(data_dir=None, output_dir=None, caps=ADR_CAP_VARIANTS
             scoring=SCORING,
             n_jobs=1,
         )
-        # M2 - Fit one untuned baseline per cap and score the same validation set.
         pipeline = build_pipeline().fit(X_train, y_train)
         val_metrics = regression_metrics(y_val, pipeline.predict(X_val))
 
@@ -306,7 +290,6 @@ def run_adr_cap_experiment(data_dir=None, output_dir=None, caps=ADR_CAP_VARIANTS
     return table
 
 
-# M2 - Load the locked test split only for the single final evaluation.
 def load_final_test_split(data_dir=None):
     """Load the Milestone 2 test split for the already-selected cap variant."""
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
@@ -323,7 +306,6 @@ def load_final_test_split(data_dir=None):
     return test.drop(columns="ADR"), test["ADR"]
 
 
-# M2 - Evaluate the chosen train-only ADR cap on test exactly once.
 def run_final_test_evaluation(adr_cap=ADR_CAP, data_dir=None, output_dir=None):
     """Fit the selected cap on train and evaluate the locked test split once."""
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
