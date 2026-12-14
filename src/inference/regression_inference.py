@@ -26,6 +26,8 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from src.regression.baseline_M2 import DATA_DIR, PROJECT_ROOT
+# M2 - Import additive row-wise features so inference matches the training pipeline.
+from src.Preprocessing.Regression.features_M2 import ALL_FEATURE_GROUPS, ENGINEERED_COLUMNS, FEATURE_GROUP_COLUMNS, add_engineered_features
 
 ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
 PREPROCESSOR_ARTIFACT = ARTIFACT_DIR / "regression_preprocessor.joblib"
@@ -149,6 +151,8 @@ def ensure_preprocessor_artifact(data_dir=None, artifact_path=None):
     country_mode = str(X_train["Country"].mode()[0])
 
     artifact_path.parent.mkdir(parents=True, exist_ok=True)
+    # M2 - Compute the exact final model input order for inference validation.
+    feature_columns = numerical_cols + list(encoder.get_feature_names_out(categorical_cols))
     payload = {
         "scaler": scaler,
         "encoder": encoder,
@@ -156,6 +160,8 @@ def ensure_preprocessor_artifact(data_dir=None, artifact_path=None):
         "country_mode": country_mode,
         "numerical_cols": numerical_cols,
         "categorical_cols": categorical_cols,
+        # M2 - Store the final feature-name order in the saved artifact.
+        "feature_columns": feature_columns,
     }
     joblib.dump(payload, artifact_path)
     return payload
@@ -192,7 +198,8 @@ def load_regression_artifacts(preprocessor_path=None, model_path=None):
 
 
 def transform_raw_bookings(records, preprocessor):
-    """Transform raw booking record(s) into the 51-feature Milestone 2 matrix using saved artifacts."""
+    # M2 - Describe the feature matrix without a stale fixed feature count.
+    """Transform raw booking record(s) into the Milestone 2 feature matrix using saved artifacts."""
     if isinstance(records, dict):
         df = pd.DataFrame([records])
     elif isinstance(records, pd.DataFrame):
@@ -239,9 +246,23 @@ def transform_raw_bookings(records, preprocessor):
 
     numerical_cols = list(getattr(scaler, "feature_names_in_", NUMERICAL_COLS))
     categorical_cols = list(getattr(encoder, "feature_names_in_", CATEGORICAL_COLS))
+    # M2 - Keep derived engineered fields out of the raw required-field list.
+    source_numerical_cols = [col for col in numerical_cols if col not in ENGINEERED_COLUMNS]
+    # M2 - Identify the engineered columns that the saved scaler expects.
+    selected_engineered_cols = [col for col in numerical_cols if col in ENGINEERED_COLUMNS]
+    # M2 - Compute only complete groups whose columns are all selected.
+    selected_groups = tuple(
+        # M2 - Keep group order deterministic.
+        group for group in ALL_FEATURE_GROUPS
+        # M2 - Require every column in the group to be selected.
+        if set(FEATURE_GROUP_COLUMNS[group]).issubset(selected_engineered_cols)
+    # M2 - Close the selected-group expression.
+    )
 
+    # M2 - Validate only source fields that callers must provide directly.
     missing_required = [
-        c for c in (numerical_cols + categorical_cols) if c not in df.columns
+        # M2 - Use source fields plus categorical fields for the missing check.
+        c for c in (source_numerical_cols + categorical_cols) if c not in df.columns
     ]
     if missing_required:
         raise ValueError(
@@ -253,6 +274,12 @@ def transform_raw_bookings(records, preprocessor):
 
     for col in categorical_cols:
         df[col] = df[col].astype(str).str.strip()
+    # M2 - Convert source numeric fields before deriving engineered features.
+    for col in source_numerical_cols:
+        # M2 - Keep source conversion identical to the training pipeline.
+        df[col] = pd.to_numeric(df[col], errors="raise")
+    # M2 - Build only the engineered fields selected by the saved scaler.
+    df = add_engineered_features(df, selected_groups)
     for col in numerical_cols:
         df[col] = pd.to_numeric(df[col], errors="raise")
 
@@ -267,6 +294,20 @@ def transform_raw_bookings(records, preprocessor):
         index=df.index,
     )
     features = pd.concat([num_df, cat_df], axis=1)
+    # M2 - Read the final feature order saved with the preprocessor artifact.
+    expected_feature_columns = preprocessor.get("feature_columns")
+    # M2 - Fail clearly when the artifact predates the feature-name contract.
+    if expected_feature_columns is None:
+        # M2 - Tell the user how to regenerate the missing feature names.
+        raise ValueError("Saved preprocessor artifact is missing feature_columns. Regenerate it with: python src/Preprocessing/Regression/Regression_M2.py")
+    # M2 - Fail clearly when inference builds a different model input matrix.
+    if list(features.columns) != list(expected_feature_columns):
+        # M2 - Report expected columns that inference did not build.
+        missing = [column for column in expected_feature_columns if column not in features.columns]
+        # M2 - Report inference columns that the saved artifact does not expect.
+        unexpected = [column for column in features.columns if column not in expected_feature_columns]
+        # M2 - Raise a clear error instead of letting the model fail later.
+        raise ValueError(f"Inference feature columns do not match saved preprocessor feature columns. Missing: {missing}. Unexpected: {unexpected}.")
     return features
 
 

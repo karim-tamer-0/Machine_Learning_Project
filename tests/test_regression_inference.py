@@ -120,3 +120,50 @@ def test_preprocessor_reproduces_milestone_2_validation_features_exactly(tmp_pat
         atol=1e-10,
     )
     np.testing.assert_allclose(y_val_raw.to_numpy(), val_committed["ADR"].to_numpy())
+# M2 - Separate the new inference scaling test from the parity test.
+# M2 - Verify inference applies the saved scaler to engineered columns.
+def test_inference_applies_saved_scaler_to_engineered_columns(tmp_path):
+    # M2 - Build the real preprocessor from the active cleaned table.
+    preprocessor = reg_inf.ensure_preprocessor_artifact(artifact_path=tmp_path / "prep.joblib")
+    # M2 - Transform one raw booking through the inference path.
+    transformed = reg_inf.transform_raw_bookings(reg_inf.SAMPLE_BOOKING, preprocessor)
+    # M2 - Rebuild the same raw engineered values before scaling.
+    raw = pd.DataFrame([reg_inf.SAMPLE_BOOKING])
+    # M2 - Apply the existing month mapping used by inference.
+    raw["ArrivalDateMonth"] = raw["ArrivalDateMonth"].map(reg_inf.MONTH_MAP)
+    # M2 - Compute only the selected row-wise groups from source fields.
+    raw = reg_inf.add_engineered_features(raw, ("B", "D"))
+    # M2 - Read the saved scaler for expected values.
+    scaler = preprocessor["scaler"]
+    # M2 - Confirm the artifact stores the final feature-name order.
+    assert preprocessor["feature_columns"] == list(transformed.columns)
+    # M2 - Get the saved scaler feature order.
+    scaler_columns = list(scaler.feature_names_in_)
+    # M2 - Check every selected engineered column.
+    for column in (
+        # M2 - Group B engineered columns.
+        "arrival_dow", "arrival_dayofyear", "arrival_is_weekend",
+        # M2 - Group D engineered columns.
+        "booking_month", "booking_dow",
+    # M2 - Close the engineered column tuple.
+    ):
+        # M2 - Find the saved scaler position for this column.
+        index = scaler_columns.index(column)
+        # M2 - Compute the expected standardized value.
+        expected = (float(raw[column].iloc[0]) - scaler.mean_[index]) / scaler.scale_[index]
+        # M2 - Inference output must match the train-fitted scaler.
+        assert transformed[column].iloc[0] == pytest.approx(expected, rel=1e-10, abs=1e-10)
+
+# M2 - Verify inference rejects a mismatched saved feature-name order.
+# M2 - Use the real artifact and corrupt only the expected feature list.
+def test_inference_rejects_mismatched_saved_feature_names(tmp_path):
+    # M2 - Build the real preprocessor from the active cleaned table.
+    preprocessor = reg_inf.ensure_preprocessor_artifact(artifact_path=tmp_path / "prep.joblib")
+    # M2 - Copy the stored feature names before corrupting one name.
+    preprocessor["feature_columns"] = list(preprocessor["feature_columns"])
+    # M2 - Replace one expected feature with a name inference does not build.
+    preprocessor["feature_columns"][0] = "not_a_real_feature"
+    # M2 - Require a clear feature mismatch error.
+    with pytest.raises(ValueError, match="Inference feature columns do not match saved preprocessor feature columns"):
+        # M2 - Transform one raw booking with the corrupted feature-name order.
+        reg_inf.transform_raw_bookings(reg_inf.SAMPLE_BOOKING, preprocessor)
