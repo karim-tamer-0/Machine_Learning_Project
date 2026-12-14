@@ -1,2 +1,2 @@
-model,config,feature_set,n_features,n_train,n_validation,fit_time_s,train_MAE,train_MSE,train_RMSE,train_R2,val_MAE,val_MSE,val_RMSE,val_R2
-linear_regression,baseline (untuned),"Milestone 2 (repaired HasAgent/HasCompany, stripped strings, pre-split deduplicated)",51,35392,7586,0.08722989999978381,18.915866443285076,627.5960883017445,25.051867960328718,0.5963733235378621,18.940023612235777,638.291537625146,25.26443226405743,0.6074882783678978
+model,config,feature_set,adr_cap_train,n_features,n_train,n_validation,fit_time_s,train_MAE,train_MSE,train_RMSE,train_R2,val_MAE,val_MSE,val_RMSE,val_R2
+linear_regression,"baseline (untuned, train ADR cap=none)","Milestone 2 (repaired HasAgent/HasCompany, stripped strings, pre-split deduplicated)",none,57,35329,7573,0.06277860000045621,18.418983121812502,607.4789428313812,24.647087917873407,0.6107722526302977,18.12557081718665,594.5723441128538,24.38385416854468,0.6163755637938402

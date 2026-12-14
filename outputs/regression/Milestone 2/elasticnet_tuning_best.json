@@ -4,7 +4,7 @@
   "cv_folds": 5,
   "search": "GridSearchCV",
   "seed": 42,
-  "search_time_s": 102.66958149999982,
+  "search_time_s": 183.67928530000063,
   "search_space": {
     "model__alpha": {
       "type": "grid",
@@ -29,5 +29,5 @@
     "model__alpha": 0.01,
     "model__l1_ratio": 0.9
   },
-  "best_cv_RMSE": 25.19437798793348
+  "best_cv_RMSE": 25.099314540299886
 }
