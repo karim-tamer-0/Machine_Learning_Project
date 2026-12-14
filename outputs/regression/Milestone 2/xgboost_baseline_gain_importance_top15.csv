@@ -1,0 +1,16 @@
+feature,gain_importance
+ReservedRoomType_F,215103.84375
+ReservedRoomType_E,102378.78125
+ReservedRoomType_G,76076.0703125
+ReservedRoomType_D,67359.5234375
+Adults,64556.61328125
+Children,62673.70703125
+MarketSegment_Offline TA/TO,39472.796875
+Meal_HB,39107.4921875
+ArrivalDateYear,35727.7734375
+ArrivalDateMonth,27728.49609375
+Meal_SC,26488.01953125
+HasCompany,22316.943359375
+MarketSegment_Online TA,22204.841796875
+arrival_dayofyear,19047.0390625
+MarketSegment_Direct,18215.30078125

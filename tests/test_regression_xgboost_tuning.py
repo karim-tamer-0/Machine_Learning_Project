@@ -17,7 +17,7 @@ SMALL_SPACE = {
 def test_search_space_is_documented():
     described = xgb_tuning.describe_search_space()
     assert set(described) == set(xgb_tuning.SEARCH_SPACE)
-    assert described["n_estimators"] == {"type": "int", "low": 150, "high": 600}
+    assert described["n_estimators"] == {"type": "int", "low": 100, "high": 600}
     assert described["learning_rate"]["log"] is True
 
 

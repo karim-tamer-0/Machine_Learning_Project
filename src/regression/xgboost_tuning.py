@@ -3,6 +3,7 @@
 Protocol
 --------
 * Optimiser: Optuna Tree-structured Parzen Estimator (`TPESampler(seed=42)`).
+* The untuned baseline hyperparameters are enqueued as the first trial.
 * Cross-validation: 5-fold KFold (`shuffle=True, random_state=42`) strictly on the
   TRAINING split (`X_train, y_train`).
 * Objective metric: minimise mean 5-fold CV RMSE (while also recording fold MAE and R2).
@@ -34,19 +35,39 @@ from src.regression.baseline_M2 import (
 )
 from src.regression.xgboost_regressor import CV_FOLDS, MODEL_NAME, RANDOM_STATE, build_model
 
-N_TRIALS = 25
+N_TRIALS = 60
 OPTIMISATION_METRIC = "RMSE"
 ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
 
 SEARCH_SPACE = {
-    "n_estimators": {"type": "int", "low": 150, "high": 600},
+    "n_estimators": {"type": "int", "low": 100, "high": 600},
     "max_depth": {"type": "int", "low": 3, "high": 10},
-    "learning_rate": {"type": "float", "low": 0.01, "high": 0.25, "log": True},
+    "learning_rate": {"type": "float", "low": 0.01, "high": 0.3, "log": True},
     "subsample": {"type": "float", "low": 0.6, "high": 1.0, "log": False},
     "colsample_bytree": {"type": "float", "low": 0.5, "high": 1.0, "log": False},
     "min_child_weight": {"type": "int", "low": 1, "high": 10},
+    "reg_alpha": {"type": "float", "low": 0.0, "high": 10.0, "log": False},
     "reg_lambda": {"type": "float", "low": 1e-3, "high": 10.0, "log": True},
+    "gamma": {"type": "float", "low": 0.0, "high": 5.0, "log": False},
 }
+
+
+DEFAULT_ENQUEUE_PARAMS = {
+    "n_estimators": 100,
+    "max_depth": 6,
+    "learning_rate": 0.3,
+    "subsample": 1.0,
+    "colsample_bytree": 1.0,
+    "min_child_weight": 1,
+    "reg_alpha": 0.0,
+    "reg_lambda": 1.0,
+    "gamma": 0.0,
+}
+
+
+def default_enqueue_params():
+    """Return the untuned baseline hyperparameters for the first enqueued trial."""
+    return dict(DEFAULT_ENQUEUE_PARAMS)
 
 
 def describe_search_space(space=None):
@@ -113,6 +134,9 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
 
     sampler = optuna.samplers.TPESampler(seed=RANDOM_STATE)
     study = optuna.create_study(direction="minimize", sampler=sampler)
+    enqueued_default = space is SEARCH_SPACE
+    if enqueued_default:
+        study.enqueue_trial(default_enqueue_params())
     started = time.perf_counter()
     study.optimize(objective, n_trials=n_trials)
     search_time = time.perf_counter() - started
@@ -138,6 +162,8 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
         "seed": RANDOM_STATE,
         "search_time_s": search_time,
         "search_space": describe_search_space(space),
+        "default_trial_enqueued": enqueued_default,
+        "default_params": default_enqueue_params(),
         "best_params": best_params,
         "best_cv_RMSE": float(best_row["mean_test_RMSE"]),
         "best_cv_MAE": float(best_row["mean_test_MAE"]),

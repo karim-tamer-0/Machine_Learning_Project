@@ -1,0 +1,16 @@
+feature,importance
+ReservedRoomType_F,0.21716599
+ReservedRoomType_E,0.103360265
+ReservedRoomType_G,0.0768054
+ReservedRoomType_D,0.068005286
+Adults,0.0651755
+Children,0.06327455
+MarketSegment_Offline TA/TO,0.039851215
+Meal_HB,0.039482407
+ArrivalDateYear,0.036070287
+ArrivalDateMonth,0.027994324
+Meal_SC,0.026741954
+HasCompany,0.022530891
+MarketSegment_Online TA,0.022417715
+arrival_dayofyear,0.01922964
+MarketSegment_Direct,0.018389927
