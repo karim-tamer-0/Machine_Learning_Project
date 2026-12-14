@@ -1,0 +1,51 @@
+==============================================================================
+XGBoost (tuned)   <- SELECTED MODEL (T8)
+==============================================================================
+Tuned parameters : colsample_bytree=0.6461, learning_rate=0.03477, max_depth=8, min_child_weight=3, n_estimators=463, reg_lambda=0.114, subsample=0.837
+Preprocessing    : unscaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.7374 +/- 0.0031       0.7409 +/- 0.0026
+   Precision         0.6096 +/- 0.0066       0.6269 +/- 0.0069
+   Recall            0.3732 +/- 0.0114       0.3601 +/- 0.0114
+   F1-score          0.4629 +/- 0.0102       0.4573 +/- 0.0096
+   ROC-AUC           0.7687 +/- 0.0064       0.7758 +/- 0.0066
+   PR-AUC            0.6010 +/- 0.0070       0.6122 +/- 0.0068
+
+2) Validation set (tuned model)
+   Metric           cutoff 0.50     cutoff 0.31
+   Accuracy              0.7545          0.7024
+   Precision             0.6608          0.5062
+   Recall                0.3921          0.7816
+   F1-score              0.4921          0.6144
+   ROC-AUC               0.7899          0.7899
+   PR-AUC                0.6413          0.6413
+   Confusion matrix [rows = actual, columns = predicted]:
+     cutoff 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,611                  635
+     actual canceled          1,918                1,237
+     cutoff 0.31 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               4,840                2,406
+     actual canceled            689                2,466
+
+3) FINAL TEST SET, used once (tuned model)
+   Metric           cutoff 0.50     cutoff 0.31
+   Accuracy              0.7510          0.7076
+   Precision             0.6556          0.5118
+   Recall                0.3767          0.7679
+   F1-score              0.4785          0.6143
+   ROC-AUC               0.7917          0.7917
+   PR-AUC                0.6392          0.6392
+   Confusion matrix [rows = actual, columns = predicted]:
+     cutoff 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,312                  312
+     actual canceled            983                  594
+     cutoff 0.31 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,469                1,155
+     actual canceled            366                1,211
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)

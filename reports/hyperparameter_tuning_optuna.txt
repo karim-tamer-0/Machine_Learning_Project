@@ -1,0 +1,90 @@
+CSE382 - Classification (IsCanceled)
+Hyperparameter tuning with Optuna: Logistic Regression, Gaussian Naive Bayes, XGBoost (Member A)
+=========================================================================================================
+
+Method
+------
+Optimizer      : Optuna, TPE sampler (seed 42). The first 10 trials explore at random, then each new
+                 trial is placed where earlier trials suggest the score is likely to improve.
+Objective      : mean PR-AUC over 5 stratified folds of the TRAINING set (validation and test unused)
+Trials         : Logistic Regression 15, Gaussian Naive Bayes 50, XGBoost 50
+Search spaces  : config.yaml -> classification -> tuning -> search_spaces, with Optuna-only
+                 overrides in classification -> optuna -> search_space_overrides (XGBoost)
+Code / results : src/classification/optuna_tuning.py -> outputs/classification/tuning_optuna/
+Full metrics   : src/classification/final_evaluation.py --tuning optuna -> outputs/classification/final_optuna/
+
+
+1) LOGISTIC REGRESSION
+---------------------------------------------------------------------------------------------------------
+Tuned      Range          Scale   Best    Why tune it
+C          0.001 - 100    log     56.70   The only setting that changes how the model fits: it sets how
+                                          strongly the weights are pulled towards 0 (regularisation).
+
+Not tuned and why:
+  penalty (L2)     L2 keeps every feature with smaller weights; L1 would drop features. With 22 inputs
+                   and 36k rows there is no need to drop features, and L1 needs a slower solver.
+  solver (lbfgs)   Changes how the weights are computed, not which weights are found.
+  max_iter (1000)  Only has to be large enough for training to finish (converge).
+  class_weight     Changes how much cancellations count: that is the imbalance experiment (T4).
+
+Result (CV PR-AUC): untuned 0.5549 -> tuned 0.5549. Every C gives the same score: the model is limited
+by being linear, not by regularisation (training F1 = CV F1, so it is not overfitting).
+
+
+2) GAUSSIAN NAIVE BAYES
+---------------------------------------------------------------------------------------------------------
+Tuned           Range           Scale   Best     Why tune it
+var_smoothing   1e-12 - 1       log     0.0677   Its only real hyperparameter: adds a share of the largest
+                                                 variance to every feature's variance, so features with
+                                                 tiny variance (rare one-hot columns) cannot produce
+                                                 extreme probabilities.
+
+Not tuned and why:
+  priors           Learned from the training data (70/30). Forcing other priors only shifts every
+                   probability, which is what the decision threshold already does.
+
+Result (CV PR-AUC): untuned 0.4856 -> tuned 0.5029 (+0.017).
+
+
+3) XGBOOST
+---------------------------------------------------------------------------------------------------------
+Tuned              Range         Scale     Best     Why tune it
+n_estimators       100 - 1000    integer   687      How many trees; together with learning_rate it sets
+                                                    how much the model learns.
+learning_rate      0.01 - 0.3    log       0.0104   How much each tree corrects the previous ones. Small
+                                                    rate + many trees = slower, steadier learning.
+max_depth          3 - 14        integer   13       Tree size: how complex each tree's rules can be.
+min_child_weight   1 - 10        integer   1        Minimum data in a leaf: stops splits on a few rows.
+subsample          0.6 - 1.0     uniform   0.817    Share of rows per tree: randomness against overfitting.
+colsample_bytree   0.5 - 1.0     uniform   0.568    Share of columns per tree: randomness, and stops one
+                                                    strong feature (LeadTime) from dominating every tree.
+reg_lambda         0.001 - 10    log       0.0053   L2 penalty on leaf values: smooths predictions.
+
+Why max_depth and n_estimators were widened: the first Optuna run (max_depth 3-10, n_estimators
+100-600) put the best max_depth at 10, the top of its range, so a better value could lie outside it.
+With the wider range the top 6 trials all used depth 12-14 and scored 0.6194-0.6196 CV PR-AUC
+(first run: 0.6153, depth 10). The best learning_rate now sits at the bottom of its range (0.01);
+going lower would need many more trees for a very small possible gain, so the search stops here.
+
+These cover the three things that decide boosting performance: how much it learns (n_estimators,
+learning_rate), how complex each tree is (max_depth, min_child_weight), and how it avoids overfitting
+(subsample, colsample_bytree, reg_lambda).
+
+Not tuned and why:
+  gamma, reg_alpha   Overlap with min_child_weight and reg_lambda. The wider plateau check (60 trials)
+                     included both and found no better score (0.609).
+  scale_pos_weight   Makes cancellations count more: the imbalance experiment (T4).
+  tree_method, etc.  Change speed, not what the model learns.
+  eval_metric        Only what is printed during training (logloss); it does not change the model.
+
+Result (CV PR-AUC): untuned 0.6010 -> tuned 0.6196 (+0.019); validation PR-AUC 0.6280 -> 0.6477.
+Overfitting check: training F1 0.82 vs CV F1 0.47 (deeper trees memorise more), but CV and
+validation both improved, so the deeper model still generalises better. Selected model (T8).
+
+
+Test set (used once), tuned with Optuna, cutoff chosen on validation (max F1)
+---------------------------------------------------------------------------------------------------------
+Model                 Cutoff  Accuracy  Precision  Recall   F1      ROC-AUC  PR-AUC
+XGBoost (selected)    0.31    0.7095    0.5140     0.7705   0.6166  0.7933   0.6416
+Logistic Regression   0.33    0.6881    0.4901     0.7058   0.5785  0.7504   0.5730
+Gaussian Naive Bayes  0.93    0.6451    0.4488     0.7483   0.5611  0.7188   0.5269

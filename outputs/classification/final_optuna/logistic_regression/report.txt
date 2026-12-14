@@ -1,0 +1,60 @@
+==================================================================================
+Logistic Regression: untuned vs tuned with Optuna
+==================================================================================
+Tuned parameters : C=56.7
+Untuned          : library default settings
+Preprocessing    : scaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.7265 +/- 0.0028       0.7267 +/- 0.0028
+   Precision         0.6344 +/- 0.0162       0.6349 +/- 0.0157
+   Recall            0.2323 +/- 0.0037       0.2331 +/- 0.0046
+   F1-score          0.3400 +/- 0.0041       0.3410 +/- 0.0053
+   ROC-AUC           0.7343 +/- 0.0076       0.7343 +/- 0.0076
+   PR-AUC            0.5549 +/- 0.0064       0.5549 +/- 0.0063
+
+2) Validation set
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.33
+   Accuracy                0.7326            0.7325            0.6773
+   Precision               0.6508            0.6503            0.4788
+   Recall                  0.2558            0.2558            0.7182
+   F1-score                0.3672            0.3672            0.5745
+   ROC-AUC                 0.7467            0.7467            0.7467
+   PR-AUC                  0.5742            0.5743            0.5743
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,813                  433
+     actual canceled          2,348                  807
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,812                  434
+     actual canceled          2,348                  807
+     tuned @ 0.33 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               4,779                2,467
+     actual canceled            889                2,266
+
+3) FINAL TEST SET, used once
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.33
+   Accuracy                0.7329            0.7329            0.6881
+   Precision               0.6621            0.6621            0.4901
+   Recall                  0.2435            0.2435            0.7058
+   F1-score                0.3561            0.3561            0.5785
+   ROC-AUC                 0.7504            0.7504            0.7504
+   PR-AUC                  0.5729            0.5730            0.5730
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,428                  196
+     actual canceled          1,193                  384
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,428                  196
+     actual canceled          1,193                  384
+     tuned @ 0.33 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,466                1,158
+     actual canceled            464                1,113
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)

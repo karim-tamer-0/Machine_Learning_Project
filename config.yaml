@@ -30,6 +30,23 @@ classification:
     variance_threshold: 0.95     # keep the fewest components that explain 95% of the variance
     sweep_thresholds: [0.80, 0.90, 0.95, 0.99, 1.0]
 
+  # Optuna (TPE sampler) for Member A's models: same search spaces and CV as the
+  # RandomizedSearchCV run in tuning.search_spaces, except the overrides below.
+  optuna:
+    # Trials per model. The first 10 are random exploration (TPE start-up), the rest guided.
+    # Logistic Regression tunes one setting (C) whose score is flat, so 15 trials suffice.
+    n_trials:
+      logistic_regression: 15
+      gaussian_nb: 50
+      xgboost: 50
+    models: [logistic_regression, gaussian_nb, xgboost]
+    # The first Optuna run put XGBoost's best max_depth at the top of its range (10), so the
+    # range is widened to check whether deeper trees, or more trees, score better.
+    search_space_overrides:
+      xgboost:
+        model__max_depth: {type: int, low: 3, high: 14}
+        model__n_estimators: {type: int, low: 100, high: 1000}
+
   # Wider, longer XGBoost search, run once to check whether tuning has reached a plateau.
   # Kept apart from tuning.search_spaces so the regular tuning run is unchanged.
   plateau_check:
