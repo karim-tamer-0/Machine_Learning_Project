@@ -3,7 +3,7 @@
 Protocol (CSE382 Sections 7, 11, 12, 16, 19)
 --------------------------------------------
 1. Compare all selected regression model families under the identical Milestone 2 split
-   (35,392 train / 7,586 validation / 7,585 test, 51 features) and 5-fold training CV
+   (35,329 train / 7,573 validation / 7,571 test, 57 B+D features) and 5-fold training CV
    (KFold, shuffle=True, random_state=42), in both untuned baseline and hyperparameter-tuned
    configurations:
    - Linear family: OLS Linear Regression (baseline) vs tuned Ridge, Lasso, and ElasticNet
@@ -86,7 +86,7 @@ def _format_params(params_json):
     return ", ".join(parts)
 
 
-def collect_comparison_rows(output_dir=None):
+def collect_comparison_rows(output_dir=None, n_features=57):
     """Collect baseline and tuned rows across all regression model families from saved Milestone 2 tables."""
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     required_files = [
@@ -146,7 +146,7 @@ def collect_comparison_rows(output_dir=None):
             rows.append(entry)
 
     table = pd.DataFrame(rows)
-    table["feature_representation"] = "Milestone 2 full features (51)"
+    table["feature_representation"] = f"Milestone 2 B+D features ({n_features})"
     return table
 
 
@@ -283,7 +283,9 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
     comp_dir.mkdir(parents=True, exist_ok=True)
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
-    raw_table = collect_comparison_rows(output_dir)
+    X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
+    feature_rep = f"Milestone 2 B+D features ({X_train.shape[1]})"
+    raw_table = collect_comparison_rows(output_dir, n_features=X_train.shape[1])
     selected, ranked = select_model(raw_table)
 
     export_cols = [
@@ -315,17 +317,19 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
     ranked[export_cols].rename(columns={"params_display": "params"}).to_csv(comparison_csv, index=False)
     plot_comparison(ranked, selected, comp_dir)
 
-    X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
     selected_model_name = str(selected["model"])
     selected_config = str(selected["config"])
     raw_params = selected["raw_params"]
 
     # Reuse existing tuned artifact if present and trained on same feature columns, else fit on X_train
     candidate_artifact = artifact_dir / f"regression_{selected_model_name}_{selected_config}.joblib"
+    fitted_model = None
     if candidate_artifact.exists():
-        fitted_model = joblib.load(candidate_artifact)
-        fit_time_s = float(selected["fit_time_s"])
-    else:
+        loaded_candidate = joblib.load(candidate_artifact)
+        if getattr(loaded_candidate, "n_features_in_", None) == X_train.shape[1]:
+            fitted_model = loaded_candidate
+            fit_time_s = float(selected["fit_time_s"])
+    if fitted_model is None:
         estimator = instantiate_configuration(selected_model_name, selected_config, raw_params)
         started = time.perf_counter()
         fitted_model = estimator.fit(X_train, y_train)
@@ -385,7 +389,7 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
         "selected_model": selected_model_name,
         "family": str(selected["family"]),
         "config": selected_config,
-        "feature_representation": "Milestone 2 full features (51)",
+        "feature_representation": feature_rep,
         "best_params": json.loads(raw_params) if isinstance(raw_params, str) and raw_params else {},
         "cv_metrics": {
             "MAE_mean": float(selected["cv_MAE_mean"]),

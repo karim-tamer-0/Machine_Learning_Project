@@ -1,14 +1,14 @@
 # Regression Baselines and Tuned Models on the Final B+D Feature Set
 
-Generated: 2026-12-14; PCA section regenerated 2026-12-15
+Generated: 2026-12-14; PCA section regenerated 2026-12-15; Random Forest & unified comparison/test updated 2026-12-16
 Scope: Milestone 2 regression, final B+D matrix  
-Evaluation: 5-fold train CV and validation only. The test split was not evaluated.
+Evaluation: 5-fold train CV and validation for model selection, followed by one final evaluation of the selected model on the locked 7,571-row B+D test split.
 
 ## Data and Setup
 
 - Final active feature set: B+D.
 - Predictors: 57; split CSV columns: 58 including `ADR`.
-- Rows: 35,329 train; 7,573 validation; 7,571 test (shape only).
+- Rows: 35,329 train; 7,573 validation; 7,571 test (locked until final post-selection evaluation).
 - Active engineered columns: `arrival_dow`, `arrival_dayofyear`, `arrival_is_weekend`, `booking_month`, `booking_dow`.
 - Preprocessor artifact stores the 57 feature names in the same order as the split files.
 - Seed: 42. All CV uses 5 shuffled folds.
@@ -60,7 +60,28 @@ Chosen count: **23 components at the 95% target** (the smallest count reaching 9
 | PCA 2 components | 2 | 38.6431 +/- 0.5263 | 0.0431 | 29.5202 | 1476.6989 | 38.4278 | 0.0472 |
 | PCA 3 components | 3 | 38.5909 +/- 0.5266 | 0.0457 | 29.4674 | 1472.2236 | 38.3696 | 0.0501 |
 
-PCA is substantially worse than no PCA at every variance target. The 99% representation loses `3.2053` validation RMSE and `0.1075` validation R2; the 95% reference loses `5.3923` RMSE and `0.1885` R2. PCA is not recommended as the primary representation for this milestone. Random Forest PCA is Hamzah's separate analysis; no Random Forest PCA numbers are reported here.
+PCA is substantially worse than no PCA at every variance target. The 99% representation loses `3.2053` validation RMSE and `0.1075` validation R2; the 95% reference loses `5.3923` RMSE and `0.1885` R2. PCA is not recommended as the primary representation for this milestone.
+
+## Random Forest Baseline, Tuning, and Separate RF-PCA
+
+Random Forest (`src/regression/random_forest.py`, `random_forest_tuning.py`, `random_forest_pca.py`) was refreshed on the 57-feature B+D splits using `RandomizedSearchCV` (`n_iter=15`, 5-fold train CV, seed 42, metric: RMSE).
+
+| Configuration | Best parameters | CV MAE | CV RMSE | CV R2 | Val MAE | Val MSE | Val RMSE | Val R2 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Untuned baseline | library defaults | 10.5428 +/- 0.2539 | 16.9590 +/- 0.7496 | 0.8156 +/- 0.0123 | 10.0838 | 275.5014 | 16.5982 | 0.8222 |
+| RandomizedSearchCV tuned | `n_estimators=157, max_depth=37, max_features=0.5, min_samples_leaf=2, min_samples_split=2` | 10.4008 +/- 0.2544 | 16.5378 +/- 0.7700 | 0.8246 +/- 0.0128 | 9.9565 | 263.5299 | 16.2336 | 0.8300 |
+
+Separate Random Forest PCA comparison (`random_forest_pca.py`, train-fitted `VarianceThreshold -> StandardScaler -> PCA -> RandomForestRegressor`):
+
+| Representation | Components | Retained variance | Untuned Val RMSE | Untuned Val R2 | Tuned Val RMSE | Tuned Val R2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Original features | 57 | 1.0000 | 16.5982 | 0.8222 | 16.2336 | 0.8300 |
+| PCA 99% variance | 47 | 0.9904 | 20.2758 | 0.7347 | 20.0431 | 0.7408 |
+| PCA 95% variance | 42 | 0.9581 | 20.7533 | 0.7221 | 20.4900 | 0.7291 |
+| PCA 90% variance | 37 | 0.9076 | 21.8637 | 0.6916 | 21.7024 | 0.6961 |
+| PCA 80% variance | 31 | 0.8157 | 22.2948 | 0.6793 | 22.0010 | 0.6877 |
+
+Full 57-feature inputs strongly outperform rotated PCA axes for axis-aligned tree splits across both untuned and tuned Random Forests.
 
 ## XGBoost Baseline
 
@@ -145,6 +166,27 @@ Scoring: negative RMSE, `n_repeats=5`, seed 42. Values are the mean increase in 
 
 Gain and permutation importance agree on room type, arrival timing, lead time, party size, meal, and market segment. The engineered `arrival_dayofyear` is the strongest permutation-importance feature, while `ArrivalDateYear` is second; both indicate strong temporal signal.
 
+## Unified Model Comparison, Selection, and Locked Test Evaluation
+
+`python main.py compare --task regression` (`src/regression/comparison.py`) ranked all 8 baseline and tuned configurations on the 57-feature B+D splits strictly by 5-fold training CV RMSE (with 1-SD tie-breaking on validation RMSE, then fit time):
+
+| CV Rank | Model | Family | Config | CV RMSE | CV R2 | Val MAE | Val RMSE | Val R2 | Selected |
+|---:|---|---|---|---:|---:|---:|---:|---:|---|
+| 1 | `xgboost` | Gradient Boosting | tuned | 15.8439 +/- 0.6824 | 0.8390 | 9.7782 | 15.5143 | 0.8447 | Yes |
+| 2 | `random_forest` | Bagging Ensemble | tuned | 16.5378 +/- 0.7700 | 0.8246 | 9.9565 | 16.2336 | 0.8300 | No |
+| 3 | `xgboost` | Gradient Boosting | baseline | 16.9464 +/- 0.7015 | 0.8159 | 10.7507 | 16.3886 | 0.8267 | No |
+| 4 | `random_forest` | Bagging Ensemble | baseline | 16.9590 +/- 0.7496 | 0.8156 | 10.0838 | 16.5982 | 0.8222 | No |
+| 5 | `linear_regression` | Linear | baseline | 24.7131 +/- 0.5335 | 0.6086 | 18.1256 | 24.3839 | 0.6164 | No |
+| 6 | `ridge` | Linear (L2) | tuned | 24.7131 +/- 0.5334 | 0.6086 | 18.1257 | 24.3839 | 0.6164 | No |
+| 7 | `lasso` | Linear (L1) | tuned | 25.0289 +/- 0.5164 | 0.5985 | 18.5209 | 24.7164 | 0.6058 | No |
+| 8 | `elasticnet` | Linear (L1+L2) | tuned | 25.0993 +/- 0.5159 | 0.5963 | 18.5859 | 24.8099 | 0.6029 | No |
+
+No other configuration falls within 1 CV standard deviation (`15.8439 + 0.6824 = 16.5263`) of Optuna-tuned XGBoost (`random_forest (tuned)` is `16.5378`), so **Optuna-tuned XGBoost** wins outright. Evaluated once on the locked 7,571-row B+D test split (`test_regression.csv`):
+
+| Deployed Model | Test Rows | Features | Test MAE | Test MSE | Test RMSE | Test R2 |
+|---|---:|---:|---:|---:|---:|---:|
+| Optuna-tuned XGBoost | 7,571 | 57 | 10.0965 | 240.4545 | 15.5066 | 0.8456 |
+
 ## Outputs
 
 - `outputs/regression/pca/linear_regression_pca_explained_variance.csv`
@@ -152,8 +194,9 @@ Gain and permutation importance agree on room type, arrival timing, lead time, p
 - `outputs/regression/pca/linear_regression_pca_model_comparison.csv`
 - `outputs/regression/pca/linear_regression_pca_top_loadings.csv`
 - `outputs/regression/pca/linear_regression_pca_2d_adr.png`
-- `outputs/regression/Milestone 2/random_forest_pca_comparison.csv` (Hamzah's separate Random Forest PCA)
-- `outputs/regression/Milestone 2/random_forest_pca_comparison.png` (Hamzah's separate Random Forest PCA)
+- `outputs/regression/Milestone 2/random_forest_baseline_{cv_metrics,validation_metrics,predictions_val,feature_importances}.csv` and `random_forest_baseline_diagnostics.png`
+- `outputs/regression/Milestone 2/random_forest_{baseline_vs_tuned,tuning_cv_results}.csv` and `random_forest_tuning_best.json`
+- `outputs/regression/Milestone 2/random_forest_pca_comparison.{csv,png}`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_baseline_vs_tuned.csv`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_tuning_cv_results.csv`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_tuning_best.json`
@@ -170,17 +213,14 @@ Gain and permutation importance agree on room type, arrival timing, lead time, p
 - `outputs/regression/Milestone 2/xgboost_baseline_gain_importance_top15.csv`
 - `outputs/regression/Milestone 2/xgboost_baseline_permutation_importance.csv`
 - `outputs/regression/Milestone 2/xgboost_baseline_permutation_importance_top15.csv`
-- `artifacts/regression_{ridge,lasso,elasticnet,xgboost}_tuned.joblib` (Git-ignored; each stores the 57 feature names)
+- `outputs/regression/Milestone 2/comparison/{model_comparison.csv,model_comparison.png,selection.json,final_test_metrics.csv,final_test_predictions.csv,final_test_diagnostics.png}`
+- `artifacts/regression_{ridge,lasso,elasticnet,random_forest,xgboost}_tuned.joblib` and `artifacts/regression_selected_model.joblib` (Git-ignored; each trained on the 57 B+D features)
 
 ## Inference Check
 
-The saved B+D preprocessor plus `regression_xgboost_tuned.joblib` produced a finite ADR prediction of `$134.98` on the built-in raw sample booking. No retraining occurred during inference.
+`python main.py predict --task regression` loads the saved 57-feature B+D preprocessor (`artifacts/regression_preprocessor.joblib`) and deployed model (`artifacts/regression_selected_model.joblib`) and produces a finite ADR prediction (`~$134.21–$134.98` across minor CPU/XGBoost hist builds) on the built-in raw sample booking without retraining.
 
 ## Notes
 
-- No test metrics were produced.
-- Existing locked-test outputs are from the earlier A+B+D run and were not rerun or deleted.
-- The untuned XGBoost rerun overwrote the stale `xgboost_baseline_*` validation/CV outputs with B+D results.
-- The baseline Linear Regression PCA is implemented in `src/regression/pca_regression.py`. No XGBoost PCA results are produced or reported.
-- Random Forest PCA remains Hamzah's separate work; his `random_forest_pca_comparison.csv/png` outputs are preserved in `outputs/regression/Milestone 2/` and are not rerun for this report.
-- Comparison code, the locked-test path, preprocessing, split seed, and the no-cap rule were not modified.
+- All baseline, tuned, PCA, comparison, and locked-test outputs under `outputs/regression/Milestone 2/` and `outputs/regression/pca/` now reflect the final 57-feature B+D split (50,473 cleaned rows: 35,329 train / 7,573 validation / 7,571 test).
+- The baseline Linear Regression PCA is implemented in `src/regression/pca_regression.py` (PCA applied directly to the pre-scaled B+D matrix); Random Forest PCA is implemented separately in `src/regression/random_forest_pca.py`. No XGBoost PCA results are produced or reported.
