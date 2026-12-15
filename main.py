@@ -115,8 +115,8 @@ def cmd_pca(args):
         from src.regression.random_forest_pca import run_pca_comparison
         run_pca_comparison()
     else:
-        from src.regression.pca_analysis import run_pca_analysis
-        run_pca_analysis()
+        from src.regression.pca_regression import run_pca_experiment
+        run_pca_experiment()
 
 
 def cmd_compare(args):

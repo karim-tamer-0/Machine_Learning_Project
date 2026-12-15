@@ -50,11 +50,11 @@ def test_regression_evaluate_is_dispatched(monkeypatch):
 
 
 def test_regression_pca_is_dispatched(monkeypatch):
-    import src.regression.pca_analysis as pca_analysis
+    import src.regression.pca_regression as pca_regression
 
     called = {}
     monkeypatch.setattr(
-        pca_analysis, "run_pca_analysis", lambda: called.update(ran=True))
+        pca_regression, "run_pca_experiment", lambda *args, **kwargs: called.update(ran=True))
     main(["pca", "--task", "regression"])
     assert called["ran"]
 
