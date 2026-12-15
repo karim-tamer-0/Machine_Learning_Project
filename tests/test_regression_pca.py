@@ -1,13 +1,12 @@
 import numpy as np
 import pandas as pd
 import pytest
-from sklearn.linear_model import LinearRegression, Ridge
+from sklearn.linear_model import LinearRegression
 
 import src.regression.pca_regression as pca_regression
 
 
 def make_splits(directory, n_train=120, n_val=40, n_features=8, seed=0):
-    """Write small synthetic train/validation/test CSVs shaped like the real splits."""
     directory.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
 
@@ -27,28 +26,27 @@ def make_splits(directory, n_train=120, n_val=40, n_features=8, seed=0):
 
     frame(n_train).to_csv(directory / "train_regression.csv", index=False)
     frame(n_val).to_csv(directory / "val_regression.csv", index=False)
-    # This file must never be read by the PCA module.
-    (directory / "test_regression.csv").write_text("this is not a csv the code may open\n")
+    (directory / "test_regression.csv").write_text(
+        "this is not a csv the code may open\n"
+    )
     return directory
 
 
-def test_pca_pipeline_contains_pca_and_model_without_second_scaling():
-    pipeline = pca_regression.build_pca_pipeline(
-        LinearRegression(), 0.95, random_state=42
-    )
+def test_pipeline_contains_only_pca_and_linear_regression():
+    pipeline = pca_regression.build_pca_pipeline(0.95)
     assert list(pipeline.named_steps) == ["pca", "model"]
     assert pipeline.named_steps["pca"].n_components == 0.95
+    assert pipeline.named_steps["pca"].random_state == 42
+    assert isinstance(pipeline.named_steps["model"], LinearRegression)
 
-    comparison = pca_regression.build_no_pca_pipeline(LinearRegression())
-    assert list(comparison.named_steps) == ["model"]
+    baseline = pca_regression.build_baseline_pipeline()
+    assert list(baseline.named_steps) == ["model"]
 
 
 def test_pca_is_fitted_on_training_only_and_not_refit_on_validation(tmp_path):
     data = make_splits(tmp_path / "data")
     X_train, X_val, y_train, _ = pca_regression.load_regression_splits(data)
-    pipeline = pca_regression.build_pca_pipeline(
-        LinearRegression(), 0.90, random_state=42
-    ).fit(X_train, y_train)
+    pipeline = pca_regression.build_pca_pipeline(0.90).fit(X_train, y_train)
     components = pipeline.named_steps["pca"].components_.copy()
 
     pipeline.predict(X_val + 1000.0)
@@ -58,7 +56,9 @@ def test_pca_is_fitted_on_training_only_and_not_refit_on_validation(tmp_path):
     )
 
 
-def test_cross_validation_refits_pca_on_fold_training_subsets(tmp_path, monkeypatch):
+def test_cross_validation_refits_pca_on_fold_training_subsets(
+    tmp_path, monkeypatch
+):
     data = make_splits(tmp_path / "data")
     X_train, _, _, _ = pca_regression.load_regression_splits(data)
     fit_sizes = []
@@ -70,8 +70,6 @@ def test_cross_validation_refits_pca_on_fold_training_subsets(tmp_path, monkeypa
 
     monkeypatch.setattr(pca_regression, "PCA", RecordingPCA)
     pca_regression.run_pca_experiment(
-        estimator=LinearRegression(),
-        model_name="linear_regression",
         data_dir=data,
         output_dir=tmp_path / "out",
         variance_targets=(0.80,),
@@ -82,14 +80,12 @@ def test_cross_validation_refits_pca_on_fold_training_subsets(tmp_path, monkeypa
     assert fit_sizes
     assert min(fit_sizes) < len(X_train)
     assert max(fit_sizes) == len(X_train)
-    assert all(size <= len(X_train) for size in fit_sizes)
 
 
-def test_explained_variance_table_shape_and_monotonic_cumulative(tmp_path):
+def test_explained_variance_is_monotonic(tmp_path):
     data = make_splits(tmp_path / "data")
     X_train, _, _, _ = pca_regression.load_regression_splits(data)
-    pipeline = pca_regression.build_projection_pipeline(random_state=42).fit(X_train)
-    explained = pca_regression.explained_variance_table(pipeline)
+    explained = pca_regression.explained_variance_table(X_train)
 
     assert len(explained) == X_train.shape[1]
     assert list(explained.columns) == [
@@ -102,16 +98,12 @@ def test_explained_variance_table_shape_and_monotonic_cumulative(tmp_path):
     assert explained["cumulative_variance_ratio"].iloc[-1] == pytest.approx(1.0)
 
 
-def test_component_count_selection_matches_each_variance_target(tmp_path):
+def test_component_counts_match_each_variance_target(tmp_path):
     data = make_splits(tmp_path / "data")
     X_train, _, _, _ = pca_regression.load_regression_splits(data)
-    explained = pca_regression.explained_variance_table(
-        pca_regression.build_projection_pipeline(random_state=42).fit(X_train)
-    )
+    explained = pca_regression.explained_variance_table(X_train)
     targets = (0.80, 0.90, 0.95)
     table = pca_regression.run_pca_experiment(
-        estimator=LinearRegression(),
-        model_name="linear_regression",
         data_dir=data,
         output_dir=tmp_path / "out",
         variance_targets=targets,
@@ -121,7 +113,10 @@ def test_component_count_selection_matches_each_variance_target(tmp_path):
 
     counts = []
     for target in targets:
-        row = table[table["representation"] == f"PCA {int(round(target * 100))}% variance"].iloc[0]
+        row = table[
+            table["representation"]
+            == f"PCA {int(round(target * 100))}% variance"
+        ].iloc[0]
         expected = pca_regression.minimum_components_for(explained, target)
         assert row["n_components"] == expected
         assert row["cumulative_explained_variance"] >= target - 1e-9
@@ -130,31 +125,10 @@ def test_component_count_selection_matches_each_variance_target(tmp_path):
     assert counts == sorted(counts)
 
 
-def test_different_estimator_is_supported_and_named_in_outputs(tmp_path):
+def test_run_pca_experiment_writes_the_baseline_outputs(tmp_path):
     data = make_splits(tmp_path / "data")
     out = tmp_path / "out"
     table = pca_regression.run_pca_experiment(
-        estimator=Ridge(alpha=1.0),
-        model_name="ridge",
-        data_dir=data,
-        output_dir=out,
-        variance_targets=(0.95,),
-        component_counts=(2,),
-        cv_folds=3,
-    )
-
-    assert len(table) == 3
-    assert set(table["model"]) == {"ridge"}
-    assert (out / "ridge_pca_model_comparison.csv").exists()
-    assert not (out / "linear_regression_pca_model_comparison.csv").exists()
-
-
-def test_run_pca_experiment_writes_all_tables_and_figures(tmp_path):
-    data = make_splits(tmp_path / "data")
-    out = tmp_path / "out"
-    table = pca_regression.run_pca_experiment(
-        estimator=LinearRegression(),
-        model_name="linear_regression",
         data_dir=data,
         output_dir=out,
         variance_targets=(0.80, 0.95),
@@ -162,23 +136,22 @@ def test_run_pca_experiment_writes_all_tables_and_figures(tmp_path):
         cv_folds=3,
     )
 
-    assert len(table) == 5  # no PCA + 2 variance targets + 2 fixed component runs
+    assert len(table) == 5
     expected = [
         "linear_regression_pca_explained_variance.csv",
         "linear_regression_pca_explained_variance.png",
-        "linear_regression_pca_component_loadings.csv",
-        "linear_regression_pca_top_loadings.csv",
-        "linear_regression_pca_validation_projections.csv",
-        "linear_regression_pca_adr_quartile_summary.csv",
         "linear_regression_pca_model_comparison.csv",
-        "linear_regression_pca_loadings_pc1_pc2.png",
+        "linear_regression_pca_top_loadings.csv",
         "linear_regression_pca_2d_adr.png",
-        "linear_regression_pca_3d_adr.png",
-        "linear_regression_pca_2d_adr_quartiles.png",
     ]
     for name in expected:
         assert (out / name).exists(), name
+    assert not (out / "linear_regression_pca_3d_adr.png").exists()
+    assert not (out / "linear_regression_pca_2d_adr_quartiles.png").exists()
+    assert not (out / "linear_regression_pca_loadings_pc1_pc2.png").exists()
 
     explained = pd.read_csv(out / "linear_regression_pca_explained_variance.csv")
     assert len(explained) == 8
     assert explained["cumulative_variance_ratio"].is_monotonic_increasing
+    loadings = pd.read_csv(out / "linear_regression_pca_top_loadings.csv")
+    assert set(loadings["component"]) == {"PC1", "PC2", "PC3"}
