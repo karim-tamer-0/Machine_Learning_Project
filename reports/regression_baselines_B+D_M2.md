@@ -37,7 +37,7 @@ Ridge is the best tuned linear configuration, but it is effectively identical to
 
 ## PCA Experiments
 
-PCA is implemented once in `src/regression/pca_regression.py` and fitted inside a scikit-learn `Pipeline`, so each CV fold refits PCA on its own training portion. The validation fit uses the training split only; the separate projection/loadings PCA is fitted after CV for reporting. There is no second `StandardScaler` and no `VarianceThreshold`, because the B+D matrix is already scaled. The test split was not loaded. Full details are in `reports/regression_pca.md`.
+The baseline Linear Regression PCA is implemented in `src/regression/pca_regression.py` and fitted inside a scikit-learn `Pipeline`, so each CV fold refits PCA on its own training portion. The validation fit uses the training split only; the separate projection/loadings PCA is fitted after CV for reporting. There is no second `StandardScaler` and no `VarianceThreshold`, because the B+D matrix is already scaled. The test split was not loaded. This section covers Linear Regression only; Random Forest PCA is Hamzah's separate work. Full details are in `reports/regression_pca.md`.
 
 | Cumulative variance target | Components | Actual cumulative variance |
 |---|---:|---:|
@@ -60,7 +60,7 @@ Chosen count: **23 components at the 95% target** (the smallest count reaching 9
 | PCA 2 components | 2 | 38.6431 +/- 0.5263 | 0.0431 | 29.5202 | 1476.6989 | 38.4278 | 0.0472 |
 | PCA 3 components | 3 | 38.5909 +/- 0.5266 | 0.0457 | 29.4674 | 1472.2236 | 38.3696 | 0.0501 |
 
-PCA is substantially worse than no PCA at every variance target. The 99% representation loses `3.2053` validation RMSE and `0.1075` validation R2; the 95% reference loses `5.3923` RMSE and `0.1885` R2. PCA is not recommended as the primary representation for this milestone. This run used Linear Regression; the same module can run Random Forest with `--model random_forest`, but no Random Forest PCA numbers are reported here.
+PCA is substantially worse than no PCA at every variance target. The 99% representation loses `3.2053` validation RMSE and `0.1075` validation R2; the 95% reference loses `5.3923` RMSE and `0.1885` R2. PCA is not recommended as the primary representation for this milestone. Random Forest PCA is Hamzah's separate analysis; no Random Forest PCA numbers are reported here.
 
 ## XGBoost Baseline
 
@@ -149,15 +149,11 @@ Gain and permutation importance agree on room type, arrival timing, lead time, p
 
 - `outputs/regression/pca/linear_regression_pca_explained_variance.csv`
 - `outputs/regression/pca/linear_regression_pca_explained_variance.png`
-- `outputs/regression/pca/linear_regression_pca_component_loadings.csv`
-- `outputs/regression/pca/linear_regression_pca_top_loadings.csv`
-- `outputs/regression/pca/linear_regression_pca_validation_projections.csv`
-- `outputs/regression/pca/linear_regression_pca_adr_quartile_summary.csv`
 - `outputs/regression/pca/linear_regression_pca_model_comparison.csv`
-- `outputs/regression/pca/linear_regression_pca_loadings_pc1_pc2.png`
+- `outputs/regression/pca/linear_regression_pca_top_loadings.csv`
 - `outputs/regression/pca/linear_regression_pca_2d_adr.png`
-- `outputs/regression/pca/linear_regression_pca_3d_adr.png`
-- `outputs/regression/pca/linear_regression_pca_2d_adr_quartiles.png`
+- `outputs/regression/Milestone 2/random_forest_pca_comparison.csv` (Hamzah's separate Random Forest PCA)
+- `outputs/regression/Milestone 2/random_forest_pca_comparison.png` (Hamzah's separate Random Forest PCA)
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_baseline_vs_tuned.csv`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_tuning_cv_results.csv`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_tuning_best.json`
@@ -185,6 +181,6 @@ The saved B+D preprocessor plus `regression_xgboost_tuned.joblib` produced a fin
 - No test metrics were produced.
 - Existing locked-test outputs are from the earlier A+B+D run and were not rerun or deleted.
 - The untuned XGBoost rerun overwrote the stale `xgboost_baseline_*` validation/CV outputs with B+D results.
-- PCA is implemented once in `src/regression/pca_regression.py`. This run used Linear Regression; the same module can run the Random Forest estimator. No XGBoost PCA results are produced or reported.
-- The old separate Random Forest PCA script and its stale 51-feature PCA outputs were removed during the consolidation. Random Forest model ownership is unchanged; Random Forest PCA was not rerun for this report.
+- The baseline Linear Regression PCA is implemented in `src/regression/pca_regression.py`. No XGBoost PCA results are produced or reported.
+- Random Forest PCA remains Hamzah's separate work; his `random_forest_pca_comparison.csv/png` outputs are preserved in `outputs/regression/Milestone 2/` and are not rerun for this report.
 - Comparison code, the locked-test path, preprocessing, split seed, and the no-cap rule were not modified.
