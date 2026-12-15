@@ -111,12 +111,10 @@ def cmd_pca(args):
     if args.task == "classification":
         from src.classification.pca import run_pca_analysis
         run_pca_analysis()
-    elif args.model == "random_forest":
-        from src.regression.random_forest_pca import run_pca_comparison
-        run_pca_comparison()
     else:
         from src.regression.pca_regression import run_pca_experiment
-        run_pca_experiment()
+        model_name = "linear_regression" if args.model == "all" else args.model
+        run_pca_experiment(model_name=model_name)
 
 
 def cmd_compare(args):
@@ -167,7 +165,7 @@ def build_parser():
         p.add_argument("--task", choices=TASKS, default="classification")
         p.add_argument(
             "--model",
-            default="all",
+            default="linear_regression" if name == "pca" else "all",
             help=(
                 "model name or 'all' "
                 "(classification: logistic_regression, random_forest, xgboost, ...; "

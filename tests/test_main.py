@@ -54,9 +54,26 @@ def test_regression_pca_is_dispatched(monkeypatch):
 
     called = {}
     monkeypatch.setattr(
-        pca_regression, "run_pca_experiment", lambda *args, **kwargs: called.update(ran=True))
+        pca_regression,
+        "run_pca_experiment",
+        lambda *args, **kwargs: called.update(ran=True, **kwargs),
+    )
     main(["pca", "--task", "regression"])
     assert called["ran"]
+    assert called["model_name"] == "linear_regression"
+
+
+def test_regression_pca_model_is_dispatched(monkeypatch):
+    import src.regression.pca_regression as pca_regression
+
+    called = {}
+    monkeypatch.setattr(
+        pca_regression,
+        "run_pca_experiment",
+        lambda *args, **kwargs: called.update(ran=True, **kwargs),
+    )
+    main(["pca", "--task", "regression", "--model", "ridge"])
+    assert called == {"ran": True, "model_name": "ridge"}
 
 
 def test_classification_pca_is_dispatched(monkeypatch):
