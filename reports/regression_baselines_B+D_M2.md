@@ -1,6 +1,6 @@
 # Regression Baselines and Tuned Models on the Final B+D Feature Set
 
-Generated: 2026-12-14  
+Generated: 2026-12-14; PCA section regenerated 2026-12-15
 Scope: Milestone 2 regression, final B+D matrix  
 Evaluation: 5-fold train CV and validation only. The test split was not evaluated.
 
@@ -37,24 +37,30 @@ Ridge is the best tuned linear configuration, but it is effectively identical to
 
 ## PCA Experiments
 
-PCA was fitted on the training split only inside a scikit-learn `Pipeline`, so each CV fold refits PCA on its own training portion. The explained-variance curve was fitted once on the full training split for the component-count decision.
+PCA is implemented once in `src/regression/pca_regression.py` and fitted inside a scikit-learn `Pipeline`, so each CV fold refits PCA on its own training portion. The validation fit uses the training split only; the separate projection/loadings PCA is fitted after CV for reporting. There is no second `StandardScaler` and no `VarianceThreshold`, because the B+D matrix is already scaled. The test split was not loaded. Full details are in `reports/regression_pca.md`.
 
 | Cumulative variance target | Components | Actual cumulative variance |
 |---|---:|---:|
+| 80% | 14 | 0.8192 |
+| 85% | 16 | 0.8666 |
 | 90% | 18 | 0.9013 |
 | 95% | 23 | 0.9512 |
 | 99% | 33 | 0.9909 |
 
-Chosen count: **23 components at the 95% target** (the smallest count reaching 95%). The 90% and 99% counts are retained as sensitivity checks.
+Chosen count: **23 components at the 95% target** (the smallest count reaching 95%). The other variance targets and the fixed 2/3-component runs are sensitivity and visualization checks.
 
 | Representation | Components | CV RMSE | CV R2 | Val MAE | Val MSE | Val RMSE | Val R2 |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | No PCA (Linear Regression) | 57 | 24.7131 +/- 0.5335 | 0.6086 | 18.1256 | 594.5723 | 24.3839 | 0.6164 |
+| PCA 80% variance | 14 | 32.3616 +/- 0.3833 | 0.3289 | 24.5314 | 1007.4453 | 31.7403 | 0.3500 |
+| PCA 85% variance | 16 | 30.6761 +/- 0.4193 | 0.3969 | 23.2196 | 920.1433 | 30.3339 | 0.4063 |
 | PCA 90% variance | 18 | 30.5927 +/- 0.4158 | 0.4002 | 23.1020 | 913.9949 | 30.2323 | 0.4103 |
 | PCA 95% variance | 23 | 30.1278 +/- 0.4021 | 0.4183 | 22.6362 | 886.6227 | 29.7762 | 0.4279 |
 | PCA 99% variance | 33 | 27.7165 +/- 0.5303 | 0.5077 | 20.3956 | 761.1661 | 27.5892 | 0.5089 |
+| PCA 2 components | 2 | 38.6431 +/- 0.5263 | 0.0431 | 29.5202 | 1476.6989 | 38.4278 | 0.0472 |
+| PCA 3 components | 3 | 38.5909 +/- 0.5266 | 0.0457 | 29.4674 | 1472.2236 | 38.3696 | 0.0501 |
 
-PCA is substantially worse than no PCA at every variance target. Retaining 23 components loses about 5.4 validation RMSE and 0.19 validation R2 versus the full feature set. PCA is not recommended as the primary representation for this milestone. PCA here covers the Linear Regression baseline only; Random Forest PCA is the teammate's work and was not run.
+PCA is substantially worse than no PCA at every variance target. The 99% representation loses `3.2053` validation RMSE and `0.1075` validation R2; the 95% reference loses `5.3923` RMSE and `0.1885` R2. PCA is not recommended as the primary representation for this milestone. This run used Linear Regression; the same module can run Random Forest with `--model random_forest`, but no Random Forest PCA numbers are reported here.
 
 ## XGBoost Baseline
 
@@ -141,9 +147,17 @@ Gain and permutation importance agree on room type, arrival timing, lead time, p
 
 ## Outputs
 
-- `outputs/regression/Milestone 2/pca_bd_explained_variance.csv`
-- `outputs/regression/Milestone 2/pca_bd_explained_variance.png`
-- `outputs/regression/Milestone 2/pca_bd_linear_regression_metrics.csv`
+- `outputs/regression/pca/linear_regression_pca_explained_variance.csv`
+- `outputs/regression/pca/linear_regression_pca_explained_variance.png`
+- `outputs/regression/pca/linear_regression_pca_component_loadings.csv`
+- `outputs/regression/pca/linear_regression_pca_top_loadings.csv`
+- `outputs/regression/pca/linear_regression_pca_validation_projections.csv`
+- `outputs/regression/pca/linear_regression_pca_adr_quartile_summary.csv`
+- `outputs/regression/pca/linear_regression_pca_model_comparison.csv`
+- `outputs/regression/pca/linear_regression_pca_loadings_pc1_pc2.png`
+- `outputs/regression/pca/linear_regression_pca_2d_adr.png`
+- `outputs/regression/pca/linear_regression_pca_3d_adr.png`
+- `outputs/regression/pca/linear_regression_pca_2d_adr_quartiles.png`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_baseline_vs_tuned.csv`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_tuning_cv_results.csv`
 - `outputs/regression/Milestone 2/{ridge,lasso,elasticnet}_tuning_best.json`
@@ -171,6 +185,6 @@ The saved B+D preprocessor plus `regression_xgboost_tuned.joblib` produced a fin
 - No test metrics were produced.
 - Existing locked-test outputs are from the earlier A+B+D run and were not rerun or deleted.
 - The untuned XGBoost rerun overwrote the stale `xgboost_baseline_*` validation/CV outputs with B+D results.
-- PCA remains Linear Regression baseline only. No XGBoost PCA results are produced or reported.
-- Random Forest and Random Forest PCA remain Hamzah's ownership; their stale 51-feature artifacts/outputs were not rerun or modified.
+- PCA is implemented once in `src/regression/pca_regression.py`. This run used Linear Regression; the same module can run the Random Forest estimator. No XGBoost PCA results are produced or reported.
+- The old separate Random Forest PCA script and its stale 51-feature PCA outputs were removed during the consolidation. Random Forest model ownership is unchanged; Random Forest PCA was not rerun for this report.
 - Comparison code, the locked-test path, preprocessing, split seed, and the no-cap rule were not modified.

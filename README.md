@@ -53,15 +53,15 @@ Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `ba
 - Data: 50,473 cleaned rows after the low-ADR filter, split 70% / 15% / 15% (seed 42) into 35,329 train / 7,573 validation / 7,571 test rows, with 57 features plus `ADR` (58 CSV columns) after selecting engineered groups B+D. The cleaned CSV has 30 columns. The scaler and one-hot encoder are fitted on the training split only; the test set remains locked.
 - Linear Regression: 5-fold CV on train gives RMSE 24.71 ± 0.53. Validation: MAE 18.13, MSE 594.57, RMSE 24.38, R² 0.6164. The test set was not rerun for the 57-feature matrix.
 - ADR outlier handling: 90 low-ADR rows (`ADR < 11.25`) were removed before splitting. High ADR rows were retained; train-only caps at 350 and 300 were compared on validation/CV and did not beat no-cap beyond noise. See `reports/ADR_outlier_handling_M2.md`.
-- **M2 B+D update (2026-12-14):** Linear tuning, the untuned XGBoost baseline, Optuna XGBoost, and PCA were rerun on the current 57-feature B+D matrix. Best linear is Ridge (`alpha=0.001`; validation RMSE 24.3839, essentially OLS); Lasso and ElasticNet are worse (24.7164 and 24.8099). XGBoost validation RMSE improves from 16.3886 untuned to 15.5143 tuned (60 trials, R2 0.8447). PCA remains a Linear Regression baseline check only and is worse than no PCA; Random Forest PCA is the teammate's work. No test evaluation. See `reports/regression_baselines_B+D_M2.md`.
-- Split-change warning: Random Forest, XGBoost, PCA, tuning, and comparison metrics below were produced on previous feature matrices and must be rerun after pulling. Only the Linear Regression baseline, ADR cap experiment, feature-set confirmation, and feature-engineering report are current.
-- Feature-engineering update: the active matrix is now 57 predictors (52 base predictors, including `MarketSegment_Undefined`, + 5 engineered B+D columns: `arrival_dow`, `arrival_dayofyear`, `arrival_is_weekend`, `booking_month`, `booking_dow`). Groups A and C remain available behind `M2_FEATURE_GROUPS`. Random Forest, PCA, and XGBoost results must be rerun after pulling. Preprocessor artifacts are Git-ignored; regenerate them with `python src/Preprocessing/Regression/Regression_M2.py`. See `reports/ADR_feature_engineering_M2.md`.
+- **M2 B+D update (2026-12-14):** Linear tuning, the untuned XGBoost baseline, Optuna XGBoost, and PCA were rerun on the current 57-feature B+D matrix. Best linear is Ridge (`alpha=0.001`; validation RMSE 24.3839, essentially OLS); Lasso and ElasticNet are worse (24.7164 and 24.8099). XGBoost validation RMSE improves from 16.3886 untuned to 15.5143 tuned (60 trials, R2 0.8447). PCA is consolidated in `src/regression/pca_regression.py`; the default Linear Regression run is worse than no PCA, and the same module can run the Random Forest estimator. No test evaluation. See `reports/regression_baselines_B+D_M2.md`.
+- Split-change warning: Random Forest, XGBoost, tuning, and comparison metrics below were produced on previous feature matrices and must be rerun after pulling. The Linear Regression baseline, ADR cap experiment, feature-set confirmation, PCA, and feature-engineering report are current.
+- Feature-engineering update: the active matrix is now 57 predictors (52 base predictors, including `MarketSegment_Undefined`, + 5 engineered B+D columns: `arrival_dow`, `arrival_dayofyear`, `arrival_is_weekend`, `booking_month`, `booking_dow`). Groups A and C remain available behind `M2_FEATURE_GROUPS`. Random Forest and XGBoost results must be rerun after pulling. Preprocessor artifacts are Git-ignored; regenerate them with `python src/Preprocessing/Regression/Regression_M2.py`. See `reports/ADR_feature_engineering_M2.md`.
 - Regularized linear tuning (`GridSearchCV`): Ridge (α=1.0) validation R² 0.6075; Lasso (α=0.01) 0.6073; ElasticNet (α=0.01, l1_ratio=0.9) 0.6067. None improves meaningfully on the OLS baseline.
 - Random Forest (`RandomizedSearchCV`): untuned 5-fold CV R² 0.8060, RMSE 17.37, MAE 10.76; validation MAE 10.43, RMSE 16.90, R² 0.8245. Tuned (`n_estimators=157, max_depth=37, max_features=0.5, min_samples_leaf=2, min_samples_split=2`): CV R² 0.8154, RMSE 16.94; validation MAE 10.33, RMSE 16.60, R² 0.8305.
 - XGBoost Regressor (`Optuna TPESampler`, 25 trials): untuned 5-fold CV R² 0.8055, RMSE 17.39, MAE 11.59; validation MAE 11.33, RMSE 16.73, R² 0.8279. Tuned (`n_estimators=343, max_depth=10, learning_rate=0.0748, subsample=0.608, colsample_bytree=0.664, min_child_weight=4, reg_lambda=6.741`): CV R² 0.8264, RMSE 16.43; validation MAE 10.45, RMSE 16.03, R² 0.8419.
 - Model comparison, selection & final test-set evaluation: selected **Optuna-Tuned XGBoost** by lowest 5-fold training CV RMSE ($16.43 ± 0.37; validation R² 0.8419). Evaluated once on the locked 7,585-row test split: **Test MAE $10.62, MSE 304.92, RMSE $17.46, R² 0.8128**.
-- PCA (Linear Regression & Random Forest): the full 51 features score best for both models (LR R² 0.6075; tuned RF R² 0.8305). Keeping 99% of variance (44 components) gives LR R² 0.6060 and tuned RF R² 0.7500; 95% (39 components) gives LR R² 0.5574 and tuned RF R² 0.7363; 80% (29 components) gives LR R² 0.4968 and tuned RF R² 0.6983.
-- Reports: `reports/ADR_outlier_handling_M2.md`, `reports/preprocessing_cleanup_and_baseline_fix_for_milestone_2.md`, `reports/regression_data_preparation_report.md`, and `reports/Regression_PCA_Model_analysis.md`.
+- PCA: one implementation lives in `src/regression/pca_regression.py`. On the 57-feature B+D matrix, no PCA is best for Linear Regression (validation RMSE 24.3839, R2 0.6164); PCA at 99% (33 components) gives 27.5892 and 0.5089, and PCA at 95% (23 components) gives 29.7762 and 0.4279. PCA is a sensitivity/visualization check, not the recommended representation. See `reports/regression_pca.md`.
+- Reports: `reports/ADR_outlier_handling_M2.md`, `reports/preprocessing_cleanup_and_baseline_fix_for_milestone_2.md`, `reports/regression_data_preparation_report.md`, `reports/regression_pca.md`, and `reports/regression_baselines_B+D_M2.md`.
 
 ```bash
 python src/Preprocessing/Regression/Regression_M2.py          # rebuild Milestone 2 cleaned data, splits & preprocessor artifact
@@ -70,11 +70,11 @@ python main.py evaluate --task regression --model linear_regression   # validati
 python main.py tune --task regression --model ridge           # Ridge tuning
 python main.py tune --task regression --model lasso           # Lasso tuning
 python main.py tune --task regression --model elasticnet      # ElasticNet tuning
-python main.py pca --task regression                          # PCA experiments (Linear Regression)
+python main.py pca --task regression                          # unified PCA experiments (default Linear Regression)
 python main.py baseline --task regression --model random_forest       # Random Forest 5-fold CV
 python main.py evaluate --task regression --model random_forest       # Random Forest validation metrics
 python main.py tune --task regression --model random_forest           # Random Forest tuning
-python main.py pca --task regression --model random_forest            # Random Forest + PCA comparison
+python main.py pca --task regression --model random_forest            # same PCA module with Random Forest estimator
 python main.py baseline --task regression --model xgboost             # XGBoost 5-fold CV
 python main.py evaluate --task regression --model xgboost             # XGBoost validation metrics
 python main.py tune --task regression --model xgboost                 # XGBoost tuning
@@ -83,7 +83,7 @@ python main.py predict --task regression                              # saved-ar
 python -m pytest -q --ignore=tests/test_clustering.py
 ```
 
-Results go to `outputs/regression/Milestone 2/` (including `comparison/`) and `outputs/regression/pca/`. Active split data is in `src/data/regression_data/Milestone 2/`.
+Model results go to `outputs/regression/Milestone 2/` (including `comparison/`). All PCA outputs go to `outputs/regression/pca/`. Active split data is in `src/data/regression_data/Milestone 2/`.
 
 ## Clustering (Task C): baseline, Milestone 1
 
