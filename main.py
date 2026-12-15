@@ -116,8 +116,7 @@ def cmd_pca(args):
         run_pca_comparison()
     else:
         from src.regression.pca_regression import run_pca_experiment
-        model_name = "linear_regression" if args.model == "all" else args.model
-        run_pca_experiment(model_name=model_name)
+        run_pca_experiment()
 
 
 def cmd_compare(args):
