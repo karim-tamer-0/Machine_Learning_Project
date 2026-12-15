@@ -76,6 +76,16 @@ def test_regression_pca_model_is_dispatched(monkeypatch):
     assert called == {"ran": True, "model_name": "ridge"}
 
 
+def test_regression_random_forest_pca_is_dispatched(monkeypatch):
+    import src.regression.random_forest_pca as random_forest_pca
+
+    called = {}
+    monkeypatch.setattr(
+        random_forest_pca, "run_pca_comparison", lambda: called.update(ran=True))
+    main(["pca", "--task", "regression", "--model", "random_forest"])
+    assert called["ran"]
+
+
 def test_classification_pca_is_dispatched(monkeypatch):
     import src.classification.pca as classification_pca
 
