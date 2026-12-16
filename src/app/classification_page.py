@@ -20,9 +20,11 @@ import pandas as pd
 
 from src.data.loader import PROJECT_ROOT, load_config
 
+# Member A's models, then Member B's, with the names shown on the page
 MODELS = {"logistic_regression": "Logistic Regression", "gaussian_nb": "Gaussian Naive Bayes",
           "xgboost": "XGBoost"}
 OWNER_MODELS = {"random_forest": "Random Forest", "decision_tree": "Decision Tree", "mlp": "MLP"}
+# column in model_comparison.csv -> heading shown on the page
 COMPARISON_COLUMNS = {"cv_rank": "Rank", "model": "Model", "owner": "Member", "config": "Config",
                       "tuning_method": "Tuning", "cv_pr_auc_mean": "CV PR-AUC", "cv_pr_auc_std": "CV std",
                       "cv_roc_auc_mean": "CV ROC-AUC", "cv_f1_mean": "CV F1 @0.5",
@@ -33,6 +35,7 @@ METRIC_COLUMNS = ["accuracy", "precision", "recall", "f1", "roc_auc", "pr_auc"]
 
 # ----------------------------------------------------------------------------- data access
 def output_root(config=None):
+    """The folder where every classification result is saved (outputs/classification)."""
     config = config or load_config()
     return PROJECT_ROOT / config["classification"]["output_dir"]
 
@@ -44,14 +47,17 @@ def read_csv(path):
 
 
 def read_json(path):
+    """A saved JSON file as a dict, or None when it doesn't exist yet."""
     path = Path(path)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def selection(root):
     """T8 selection: the Optuna comparison when it exists, else the random-search one."""
-    return read_json(root / "comparison_optuna" / "selection.json") or read_json(
-        root / "comparison" / "selection.json")
+    chosen = read_json(root / "comparison_optuna" / "selection.json")
+    if chosen is None:
+        chosen = read_json(root / "comparison" / "selection.json")
+    return chosen
 
 
 def comparison_table(root):
@@ -76,25 +82,31 @@ def tuning_summary(root):
             best, method = read_json(root / "tuning" / f"{name}_best.json"), "random search"
         if best is None:
             continue
+        # Optuna saves the trial count as n_trials, random search as n_iter
         trials = best.get("n_trials", best.get("n_iter"))
+        settings = []
+        for key, value in best["best_params"].items():
+            settings.append(f"{key.removeprefix('model__')}={_fmt(value)}")
         rows.append({"Model": label, "Method": method, "Trials": trials,
-                     "Best CV PR-AUC": best["best_cv_score"],
-                     "Best settings": ", ".join(f"{k.removeprefix('model__')}={_fmt(v)}"
-                                                for k, v in best["best_params"].items())})
+                     "Best CV PR-AUC": best["best_cv_score"], "Best settings": ", ".join(settings)})
     return pd.DataFrame(rows)
 
 
 def search_space(root, name):
     """Search space of one model as a table (range, log scale)."""
-    best = read_json(root / "tuning_optuna" / f"{name}_best.json") or read_json(
-        root / "tuning" / f"{name}_best.json")
+    best = read_json(root / "tuning_optuna" / f"{name}_best.json")
+    if best is None:
+        best = read_json(root / "tuning" / f"{name}_best.json")
     if best is None or "search_space" not in best:
         return None
     rows = []
     for key, spec in best["search_space"].items():
-        values = spec.get("values")
+        if "values" in spec:            # a list of options (Member B's MLP layer sizes)
+            value_range = ", ".join(str(v) for v in spec["values"])
+        else:                           # a number range
+            value_range = f"{spec['low']} to {spec['high']}"
         rows.append({"Setting": key.removeprefix("model__"), "Type": spec.get("type", ""),
-                     "Range": ", ".join(map(str, values)) if values else f"{spec['low']} to {spec['high']}",
+                     "Range": value_range,
                      "Log scale": bool(spec.get("log", False)),
                      "Best": _fmt(best["best_params"].get(key))})
     return pd.DataFrame(rows)
@@ -114,7 +126,9 @@ def cv_metrics(root, name):
     table = read_csv(root / "final_optuna" / name / "cv_metrics.csv")
     if table is None:
         return None
-    table["value"] = table.apply(lambda r: f"{r['mean']:.3f} +/- {r['std']:.3f}", axis=1)
+    # one text cell per row, e.g. "0.620 +/- 0.008"
+    table["value"] = [f"{m:.3f} +/- {s:.3f}" for m, s in zip(table["mean"], table["std"])]
+    # one row per metric, one column per version (untuned, tuned)
     table = table.pivot(index="metric", columns="config", values="value").reindex(METRIC_COLUMNS)
     return table[[c for c in ("untuned", "tuned") if c in table]]
 
@@ -132,9 +146,14 @@ def form_fields(metadata):
             info = metadata["inputs"]["categorical"][col]
             categories = list(info["categories"])
             default = str(info["default"])
-            fields.append({"name": col, "kind": "choice", "options": categories,
-                           "index": categories.index(default) if default in categories else 0})
-    return sorted(fields, key=lambda f: f["kind"] != "number")
+            if default in categories:
+                index = categories.index(default)     # position of the default in the list
+            else:
+                index = 0
+            fields.append({"name": col, "kind": "choice", "options": categories, "index": index})
+    numbers = [f for f in fields if f["kind"] == "number"]
+    choices = [f for f in fields if f["kind"] == "choice"]
+    return numbers + choices
 
 
 def load_prediction_artifacts():
@@ -149,6 +168,7 @@ def load_prediction_artifacts():
 
 
 def _fmt(value):
+    """Short text for a setting: 4 significant digits for decimals (0.010437 -> 0.01044)."""
     if isinstance(value, float):
         return f"{value:.4g}"
     return str(value)
@@ -156,6 +176,7 @@ def _fmt(value):
 
 # ----------------------------------------------------------------------------- page
 def _image(st, path, caption=None):
+    """Show a saved figure, or a note when it hasn't been generated yet."""
     if Path(path).exists():
         st.image(str(path), caption=caption, width="stretch")
     else:
@@ -163,6 +184,7 @@ def _image(st, path, caption=None):
 
 
 def _table(st, table, missing):
+    """Show a table, or the `missing` message when it hasn't been generated yet."""
     if table is None:
         st.info(missing)
     else:
@@ -217,8 +239,11 @@ def render_tuning(st, root):
     if trials is not None:
         import altair as alt
         st.markdown("**Optuna trials**: CV PR-AUC of each trial and the best so far")
+        # melt: two score columns -> one "CV PR-AUC" column plus a "series" column naming the line
         long = trials.melt(id_vars="trial", value_vars=["cv_pr_auc_mean", "best_so_far"],
                            var_name="series", value_name="CV PR-AUC")
+        # Altair is used instead of st.line_chart only so the y-axis doesn't start at 0
+        # (zero=False); otherwise the small differences between trials look flat
         chart = alt.Chart(long).mark_line(point=True).encode(
             x=alt.X("trial:Q", title="trial"),
             y=alt.Y("CV PR-AUC:Q", scale=alt.Scale(zero=False)),
@@ -229,9 +254,11 @@ def render_tuning(st, root):
 
 
 def render_final(st, root, chosen):
-    name = st.selectbox("Model", list(MODELS), format_func=MODELS.get,
-                        index=list(MODELS).index(chosen["selected_model"]) if chosen
-                        and chosen["selected_model"] in MODELS else 0, key="final_model")
+    # open on the selected model (XGBoost) when there is one
+    start = 0
+    if chosen and chosen["selected_model"] in MODELS:
+        start = list(MODELS).index(chosen["selected_model"])
+    name = st.selectbox("Model", list(MODELS), format_func=MODELS.get, index=start, key="final_model")
     st.markdown("Fitted on the training set; the cutoff was chosen on the validation set; the test "
                 "set was used once, after the model was selected.")
     st.markdown("**Validation and test**")
@@ -281,7 +308,7 @@ def render_predict(st):
         record = {}
         columns = st.columns(3)
         for i, field in enumerate(form_fields(metadata)):
-            box = columns[i % 3]
+            box = columns[i % 3]          # fill the three columns in turn
             if field["kind"] == "number":
                 record[field["name"]] = box.number_input(
                     field["name"], min_value=field["min"], max_value=field["max"], value=field["default"])
@@ -299,12 +326,13 @@ def render_predict(st):
     c1.metric("Prediction", result["label"])
     c2.metric(f"Cancellation probability (cutoff {result['threshold']:.1%})",
               f"{result['cancel_probability']:.1%}")
-    st.progress(min(max(result["cancel_probability"], 0.0), 1.0))
+    st.progress(min(max(result["cancel_probability"], 0.0), 1.0))   # a bar from 0% to 100%
     for warning in result["warnings"]:
         st.warning(warning)
 
 
 def render():
+    """Build the whole page: title, then one tab per section."""
     import streamlit as st
 
     st.set_page_config(page_title="Booking cancellation", layout="wide")

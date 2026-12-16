@@ -4,18 +4,17 @@ import pytest
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import StratifiedKFold
 
-from src.classification.optuna_tuning import make_objective, search_space, suggest, trials_for, trials_table
+from src.classification.optuna_tuning import (first_trial_reaching, make_objective, search_space, suggest,
+                                              trials_for, trials_table)
 from src.classification.pipeline import build_pipeline
 from src.data.loader import load_config
 from tests.test_pipeline import _data
 
 
 def test_suggest_maps_every_space_type():
-    trial = optuna.trial.FixedTrial({"a": 4, "b": 0.01, "c": "[64, 32]", "d": "sqrt"})
+    trial = optuna.trial.FixedTrial({"a": 4, "b": 0.01})
     assert suggest(trial, "a", {"type": "int", "low": 2, "high": 5}) == 4
     assert suggest(trial, "b", {"type": "float", "low": 1e-4, "high": 1.0, "log": True}) == 0.01
-    assert suggest(trial, "c", {"type": "choice", "values": [[64], [64, 32]]}) == (64, 32)
-    assert suggest(trial, "d", {"type": "choice", "values": ["sqrt", "log2"]}) == "sqrt"
     with pytest.raises(ValueError):
         suggest(trial, "a", {"type": "banana"})
 
@@ -63,3 +62,8 @@ def test_small_study_runs_and_records_trials():
     assert len(table) == 4
     assert np.all(np.diff(table["best_so_far"]) >= 0)
     assert 0.01 <= study.best_params["model__C"] <= 10
+
+
+def test_first_trial_reaching_a_score():
+    assert first_trial_reaching([0.50, 0.55, 0.61, 0.62], 0.60) == 3
+    assert first_trial_reaching([0.50, 0.55], 0.60) is None

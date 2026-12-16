@@ -24,16 +24,20 @@ from src.data.loader import PROJECT_ROOT, load_config
 from src.data.split import get_cv, load_classification_split
 
 COMPARED_MODELS = ["logistic_regression", "gaussian_nb", "xgboost"]
+# "Ablation" = changing one part at a time to measure its effect. Here: add one borderline
+# column to the strict list and see how much XGBoost's score goes up.
 ABLATION_MODEL = "xgboost"
 
 
 def borderline_columns(config):
+    """The four columns that are only in the relaxed list (config.yaml -> relaxed_extra)."""
     extra = config["classification"]["features"]["relaxed_extra"]
     return extra["numeric"] + extra["categorical"]
 
 
 def evaluate_feature_set(feature_set, models, cv, config):
-    """CV on train and validation scores for every model on one feature set."""
+    """CV on train and validation scores for every model on one feature set.
+    feature_set is "strict", "relaxed" or "strict+<Column>" (strict plus one column)."""
     X_train, X_val, _, y_train, y_val, _ = load_classification_split(feature_set, config)
     cv_rows, val_rows = [], []
     for name, (model, scaled) in models.items():
@@ -47,7 +51,9 @@ def evaluate_feature_set(feature_set, models, cv, config):
 
 
 def gap_table(cv_table, metric="cv_pr_auc_mean"):
-    """Relaxed minus strict for every model, on one metric."""
+    """Relaxed minus strict for every model, on one metric.
+    pivot turns the long table (one row per model and feature set) into one row per model
+    with a "strict" and a "relaxed" column, so we can subtract them."""
     scores = cv_table.pivot(index="model", columns="feature_set", values=metric)
     scores["gain"] = scores["relaxed"] - scores["strict"]
     return scores[["strict", "relaxed", "gain"]].sort_values("gain", ascending=False)
@@ -56,7 +62,7 @@ def gap_table(cv_table, metric="cv_pr_auc_mean"):
 def ablation_table(cv_table, strict_score, metric="cv_pr_auc_mean"):
     """Gain of each strict+<Column> run over strict alone."""
     table = cv_table[["feature_set", metric]].copy()
-    table["column"] = table["feature_set"].str.split("+", n=1).str[1]
+    table["column"] = table["feature_set"].str.replace("strict+", "")   # "strict+Country" -> "Country"
     table["gain"] = table[metric] - strict_score
     return table[["column", metric, "gain"]].sort_values("gain", ascending=False)
 
@@ -65,6 +71,7 @@ def plot_strict_vs_relaxed(gaps, out_dir):
     models = list(gaps.index)
     y = np.arange(len(models))
     fig, ax = plt.subplots(figsize=(8, 0.75 * len(models) + 1.6))
+    # two bars per model: strict slightly above the model's line, relaxed slightly below
     for offset, column, color, label in ((-0.2, "strict", BLUE, "Strict (20 features)"),
                                          (0.2, "relaxed", ORANGE, "Relaxed (24 features)")):
         ax.barh(y + offset, gaps[column], height=0.36, color=color, label=label)
@@ -100,22 +107,25 @@ def run_feature_set_comparison():
     registry = baseline_models(config["seed"])
     models = {name: registry[name] for name in COMPARED_MODELS}
 
+    # 1. the three untuned models on the strict list, then on the relaxed list
     cv_rows, val_rows = [], []
     for feature_set in ("strict", "relaxed"):
-        rows = evaluate_feature_set(feature_set, models, cv, config)
-        cv_rows += rows[0]
-        val_rows += rows[1]
+        set_cv_rows, set_val_rows = evaluate_feature_set(feature_set, models, cv, config)
+        cv_rows += set_cv_rows
+        val_rows += set_val_rows
     cv_table, val_table = pd.DataFrame(cv_rows), pd.DataFrame(val_rows)
     cv_table.to_csv(out_dir / "strict_vs_relaxed_cv.csv", index=False)
     val_table.to_csv(out_dir / "strict_vs_relaxed_validation.csv", index=False)
 
+    # 2. XGBoost on strict + one borderline column at a time (CV only)
     ablation_rows = []
-    single = {ABLATION_MODEL: models[ABLATION_MODEL]}
+    only_xgboost = {ABLATION_MODEL: models[ABLATION_MODEL]}
     for column in borderline_columns(config):
-        ablation_rows += evaluate_feature_set(f"strict+{column}", single, cv, config)[0]
-    strict_score = cv_table.query("model == @ABLATION_MODEL and feature_set == 'strict'")
-    ablation = ablation_table(pd.DataFrame(ablation_rows),
-                              strict_score["cv_pr_auc_mean"].iloc[0])
+        column_cv_rows, _ = evaluate_feature_set(f"strict+{column}", only_xgboost, cv, config)
+        ablation_rows += column_cv_rows
+    is_strict_xgboost = (cv_table["model"] == ABLATION_MODEL) & (cv_table["feature_set"] == "strict")
+    strict_score = cv_table.loc[is_strict_xgboost, "cv_pr_auc_mean"].iloc[0]
+    ablation = ablation_table(pd.DataFrame(ablation_rows), strict_score)
     ablation.to_csv(out_dir / "borderline_column_gain_cv.csv", index=False)
 
     gaps = gap_table(cv_table)

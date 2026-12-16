@@ -1,5 +1,9 @@
 """PCA experiments for the classification task (Member A, Milestone 2, T5).
 
+What PCA does: it replaces the 62 encoded columns with new columns ("principal components")
+that are combinations of the old ones, ordered by how much of the data's variance each one
+keeps. Keeping only the first few components gives fewer, uncorrelated inputs.
+
 PCA runs on the scaled, one-hot encoded features, inside the model pipeline:
 
     BookingFeatures -> scaled preprocessing -> PCA -> model
@@ -22,16 +26,18 @@ from src.data.eda import BLUE, GRAY, ORANGE, _save, plt
 from src.data.loader import PROJECT_ROOT, load_config
 from src.data.split import get_cv, load_classification_split
 
-COMPARED_MODELS = ["logistic_regression", "gaussian_nb", "xgboost"]
-SWEEP_MODEL = "logistic_regression"
+COMPARED_MODELS = ["logistic_regression", "gaussian_nb", "xgboost"]  # compared with and without PCA
+SWEEP_MODEL = "logistic_regression"   # the one model tried with several component counts
 
 
 def fit_full_pca(X_train, seed=42, config=None):
-    """Fit preprocessing and a PCA that keeps every component, on the training set."""
+    """Fit preprocessing and a PCA that keeps every component, on the training set.
+    PCA is put in the "model" slot of the pipeline, so we can read its explained variance."""
     return build_pipeline(PCA(random_state=seed), "strict", scale=True, config=config).fit(X_train)
 
 
 def explained_variance_table(pca):
+    """One row per component: the share of variance it explains, and the running total."""
     ratio = pca.explained_variance_ratio_
     return pd.DataFrame({
         "component": np.arange(1, len(ratio) + 1),
@@ -41,15 +47,20 @@ def explained_variance_table(pca):
 
 
 def choose_n_components(cumulative, threshold):
-    """Fewest components whose cumulative explained variance reaches the threshold."""
-    cumulative = np.asarray(cumulative)
-    if threshold >= 1.0:
+    """Fewest components whose cumulative explained variance reaches the threshold.
+    Example: cumulative = [0.5, 0.8, 0.9], threshold 0.8 -> 2 components."""
+    cumulative = list(cumulative)
+    if threshold >= 1.0:              # "keep 100%": keep every component
         return len(cumulative)
-    return int(np.searchsorted(cumulative, threshold) + 1)
+    for n, total in enumerate(cumulative, start=1):
+        if total >= threshold:
+            return n
+    return len(cumulative)
 
 
 def loadings_table(fitted, n_components=3, top_n=8):
-    """Encoded columns with the largest absolute weight on each of the first components."""
+    """Which encoded columns each of the first components is mostly made of.
+    A "loading" is a column's weight in the component; a large absolute weight = important."""
     pca = fitted.named_steps["model"]
     names = fitted.named_steps["prep"].get_feature_names_out()
     rows = []
@@ -60,13 +71,23 @@ def loadings_table(fitted, n_components=3, top_n=8):
     return pd.DataFrame(rows)
 
 
-def _pipeline(model, scaled, n_components, seed, config):
-    """PCA needs scaled inputs, so every PCA pipeline uses the scaled preprocessing.
-    n_components=None means no PCA; "all" keeps every component, because a CV fold can
-    have one encoded column fewer than the full training set when a rare category is absent."""
+def pca_pipeline(model, scaled, n_components, seed, config):
+    """Build the pipeline for one model, with or without PCA.
+    Returns (pipeline, whether it uses scaled preprocessing).
+
+    n_components:
+        None   -> no PCA: the model's own preprocessing (scaled or not)
+        a number -> PCA keeping that many components
+        "all"  -> PCA keeping every component. We don't pass the number 62, because in a CV
+                  fold a rare category can be missing, which leaves only 61 encoded columns.
+    PCA always needs scaled inputs (otherwise columns with big numbers would dominate it),
+    so every PCA pipeline uses the scaled preprocessing, even for XGBoost."""
     if n_components is None:
         return build_pipeline(model, "strict", scale=scaled, config=config), scaled
-    reducer = PCA(n_components=None if n_components == "all" else n_components, random_state=seed)
+    if n_components == "all":
+        reducer = PCA(n_components=None, random_state=seed)   # None = keep every component
+    else:
+        reducer = PCA(n_components=n_components, random_state=seed)
     return build_pipeline(model, "strict", scale=True, reducer=reducer, config=config), True
 
 
@@ -78,8 +99,9 @@ def compare_with_and_without_pca(n_components, X_train, y_train, X_val, y_val, c
     cv_rows, val_rows = [], []
     for name in COMPARED_MODELS:
         model, scaled = models[name]
+        # each model twice: on the original columns, then on the PCA components
         for label, k in (("original", None), (f"pca_{n_components}", n_components)):
-            pipeline, used_scaling = _pipeline(model, scaled, k, seed, config)
+            pipeline, used_scaling = pca_pipeline(model, scaled, k, seed, config)
             row = run_cv(name, pipeline, X_train, y_train, cv, scaled=used_scaling)
             row["representation"] = label
             cv_rows.append(row)
@@ -95,7 +117,11 @@ def component_sweep(ks, n_total, X_train, y_train, cv, config):
     model, _ = baseline_models(config["seed"])[SWEEP_MODEL]
     rows = []
     for k in ks:
-        pipeline, _ = _pipeline(model, True, "all" if k == n_total else k, config["seed"], config)
+        if k == n_total:
+            k_used = "all"          # every component (see pca_pipeline)
+        else:
+            k_used = k
+        pipeline, _ = pca_pipeline(model, True, k_used, config["seed"], config)
         row = run_cv(SWEEP_MODEL, pipeline, X_train, y_train, cv)
         rows.append({"n_components": k, "cv_pr_auc_mean": row["cv_pr_auc_mean"],
                      "cv_pr_auc_std": row["cv_pr_auc_std"],
@@ -170,6 +196,8 @@ def run_pca_analysis():
     X_train, X_val, _, y_train, y_val, _ = load_classification_split("strict", config)
     cv = get_cv(config)
 
+    # 1. fit PCA on the training set and choose how many components to keep:
+    #    the fewest that explain at least variance_threshold (config.yaml) of the variance
     fitted = fit_full_pca(X_train, config["seed"], config)
     table = explained_variance_table(fitted.named_steps["model"])
     threshold = settings["variance_threshold"]
@@ -180,17 +208,20 @@ def run_pca_analysis():
     print(f"{len(table)} encoded columns; {n_components} components explain "
           f"{table['cumulative'].iloc[n_components - 1]:.1%} of the variance")
 
+    # 2. sweep: try the component counts that reach each of several variance levels
     ks = sorted({choose_n_components(table["cumulative"], t) for t in settings["sweep_thresholds"]})
     sweep = component_sweep(ks, len(table), X_train, y_train, cv, config)
     sweep.to_csv(out_dir / "component_sweep_cv.csv", index=False)
 
+    # 3. compare the three models with and without PCA (CV on train, then validation)
     cv_table, val_table = compare_with_and_without_pca(
         n_components, X_train, y_train, X_val, y_val, cv, config)
     cv_table.to_csv(out_dir / "pca_comparison_cv.csv", index=False)
     val_table.to_csv(out_dir / "pca_comparison_validation.csv", index=False)
 
-    original = cv_table.query("model == @SWEEP_MODEL and representation == 'original'")
-    plot_sweep(sweep, original["cv_pr_auc_mean"].iloc[0], out_dir)
+    # the sweep plot draws the "no PCA" score of the same model as a reference line
+    is_original = (cv_table["model"] == SWEEP_MODEL) & (cv_table["representation"] == "original")
+    plot_sweep(sweep, cv_table.loc[is_original, "cv_pr_auc_mean"].iloc[0], out_dir)
     plot_comparison(cv_table, n_components, out_dir)
 
     columns = ["model", "representation", "cv_pr_auc_mean", "cv_roc_auc_mean", "cv_f1_mean",

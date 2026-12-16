@@ -18,7 +18,6 @@ The test set is never scored here. Outputs go to outputs/classification/leakage_
 Run:  python -m src.classification.leakage_audit
 """
 import json
-from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -40,10 +39,12 @@ from src.features.booking_features import BookingFeatures
 from src.Preprocessing.Classification import build_preprocessor, get_column_groups
 
 TARGET = "IsCanceled"
+# columns removed from the features because their value is only known after booking time
 DROPPED = ["ReservationStatus", "ReservationStatusDate", "AssignedRoomType", "BookingChanges",
            "DaysInWaitingList", "RequiredCarParkingSpaces"]
 STATUS_GAP = "StatusDateMinusArrival"  # days from arrival to ReservationStatusDate
 ROOM_CHANGED = "RoomChanged"            # 1 if AssignedRoomType differs from ReservedRoomType
+# the columns added one at a time to the strict features in check 2
 INJECTED = ["ReservationStatus", STATUS_GAP, "AssignedRoomType", "BookingChanges",
             "DaysInWaitingList", "RequiredCarParkingSpaces"]
 STATUS_COLORS = {"strict": BLUE, "relaxed only": GRAY, "dropped": ORANGE,
@@ -56,6 +57,7 @@ def add_probe_columns(df):
     """Two columns derived from dropped ones, to show what they would leak:
     the days between arrival and the final status date, and whether the room was changed."""
     df = df.copy()
+    # build the arrival date from its three columns ("July" -> 7)
     month = df["ArrivalDateMonth"].map({m: i for i, m in enumerate(MONTHS, start=1)})
     arrival = pd.to_datetime(pd.DataFrame({"year": df["ArrivalDateYear"], "month": month,
                                            "day": df["ArrivalDateDayOfMonth"]}), errors="coerce")
@@ -79,13 +81,17 @@ def column_status(column, config):
 
 
 def candidate_columns(df):
+    """Every column except the target."""
     return [c for c in df.columns if c != TARGET]
 
 
 # ----------------------------------------------------------------------------- 1. single column
 def category_rate_scores(train_column, y_train, other_column, smoothing=20):
     """Score each row by the training cancel rate of its category, pulled towards the
-    overall rate for small categories. Categories never seen in training get the overall rate."""
+    overall rate for small categories. Categories never seen in training get the overall rate.
+
+    Smoothed rate = (cancellations + 20 x overall rate) / (bookings + 20), so a category with
+    only 3 bookings can't get a rate of exactly 0 or 1 by luck."""
     base = y_train.mean()
     stats = y_train.groupby(train_column.astype(str).to_numpy()).agg(["sum", "count"])
     rate = (stats["sum"] + smoothing * base) / (stats["count"] + smoothing)
@@ -106,6 +112,7 @@ def single_column_scores(train, val, column, seed=42):
 
 
 def single_column_table(train, val, config, seed=42):
+    """single_column_scores for every column, strongest first."""
     rows = []
     for column in candidate_columns(train):
         roc, pr = single_column_scores(train, val, column, seed)
@@ -115,13 +122,14 @@ def single_column_table(train, val, config, seed=42):
 
 
 # ----------------------------------------------------------------------------- 2. injection
-def _columns_except(X, column):
-    return [c for c in X.columns if c != column]
-
-
 def injection_pipeline(extra, numeric, config, seed=42):
     """Untuned XGBoost on the strict features, plus one extra column when `extra` is given.
-    The strict part is the project's own preprocessing; the extra column gets its own encoder."""
+
+    The strict columns go through the project's own preprocessing, unchanged.
+    The extra column gets its own small encoder:
+        number   -> fill missing values with the median
+        category -> fill missing with the most frequent value, then one-hot encode
+    ColumnTransformer sends each group of columns to its own encoder and joins the results."""
     model = baseline_models(seed)["xgboost"][0]
     if extra is None:
         return build_pipeline(model, "strict", scale=False, config=config)
@@ -131,9 +139,14 @@ def injection_pipeline(extra, numeric, config, seed=42):
         encoder = Pipeline([("impute", SimpleImputer(strategy="most_frequent")),
                             ("onehot", OneHotEncoder(handle_unknown="ignore", min_frequency=0.01,
                                                      sparse_output=False))])
+
+    def strict_columns(X):
+        # every column except the extra one (this list is read when the pipeline is fitted,
+        # after BookingFeatures has added total_nights, total_guests and has_company)
+        return [c for c in X.columns if c != extra]
+
     prep = ColumnTransformer([
-        ("strict", build_preprocessor("strict", scale=False, config=config),
-         partial(_columns_except, column=extra)),
+        ("strict", build_preprocessor("strict", scale=False, config=config), strict_columns),
         ("extra", encoder, [extra]),
     ])
     return Pipeline([("features", BookingFeatures()), ("prep", prep), ("model", model)])
@@ -141,11 +154,16 @@ def injection_pipeline(extra, numeric, config, seed=42):
 
 def injection_table(train, val, config, columns=INJECTED, seed=42):
     """Validation scores of strict features alone, then strict + each dropped column."""
-    strict = sum(get_features("strict", config), [])
+    numeric_cols, categorical_cols = get_features("strict", config)
+    strict = numeric_cols + categorical_cols
     rows = []
-    for extra in [None, *columns]:
-        used = strict + ([extra] if extra else [])
-        numeric = extra is not None and pd.api.types.is_numeric_dtype(train[extra])
+    for extra in [None, *columns]:          # None = strict alone (the reference row)
+        if extra is None:
+            used = strict
+            numeric = False
+        else:
+            used = strict + [extra]
+            numeric = pd.api.types.is_numeric_dtype(train[extra])
         pipeline = injection_pipeline(extra, numeric, config, seed)
         pipeline.fit(train[used], train[TARGET])
         scores = pipeline.predict_proba(val[used])[:, 1]
@@ -153,7 +171,7 @@ def injection_table(train, val, config, columns=INJECTED, seed=42):
                      "added_column": extra or "", "val_roc_auc": roc_auc_score(val[TARGET], scores),
                      "val_pr_auc": average_precision_score(val[TARGET], scores)})
     table = pd.DataFrame(rows)
-    table["pr_auc_gain"] = table["val_pr_auc"] - table.loc[0, "val_pr_auc"]
+    table["pr_auc_gain"] = table["val_pr_auc"] - table.loc[0, "val_pr_auc"]   # row 0 = strict alone
     return table
 
 
@@ -161,22 +179,29 @@ def injection_table(train, val, config, columns=INJECTED, seed=42):
 def repeated_rows(train, other, columns):
     """How many rows of `other` have exactly the same feature values as some training row,
     and how often their label matches the majority label of those training rows."""
+    # cancel rate of every distinct feature combination in the training set
     known = (train.groupby(columns, dropna=False)[TARGET].mean()
              .rename("train_rate").reset_index())
+    # look each row of `other` up in that table; no match -> train_rate is empty (NaN)
     merged = other[columns + [TARGET]].merge(known, on=columns, how="left")
     seen = merged["train_rate"].notna()
-    agreement = ((merged.loc[seen, "train_rate"] >= 0.5).astype(int)
-                 == merged.loc[seen, TARGET]).mean() if seen.any() else float("nan")
+    if seen.any():
+        majority = (merged.loc[seen, "train_rate"] >= 0.5).astype(int)   # what training says
+        agreement = (majority == merged.loc[seen, TARGET]).mean()
+    else:
+        agreement = float("nan")
     return {"rows": len(other), "repeated_rows": int(seen.sum()),
             "share_repeated": float(seen.mean()), "label_agreement": float(agreement)}
 
 
 # ----------------------------------------------------------------------------- 4. process checks
 def _check(name, passed, detail):
+    """One row of the checks table."""
     return {"check": name, "passed": bool(passed), "detail": detail}
 
 
 def process_checks(cleaned, parts, config, out_root, seed=42):
+    """13 yes/no checks that every fitted step only sees training data."""
     train, val, test = parts
     checks = []
     ids = [set(p.index) for p in parts]
@@ -198,17 +223,21 @@ def process_checks(cleaned, parts, config, out_root, seed=42):
                          all(isinstance(v, (int, float)) for v in limits.values()),
                          ", ".join(f"{k} {v}" for k, v in limits.items())))
 
-    strict = sum(get_features("strict", config), [])
+    numeric_cols, categorical_cols = get_features("strict", config)
+    strict = numeric_cols + categorical_cols
     extra = config["classification"]["features"]["relaxed_extra"]
     banned = set(DROPPED) | set(extra["numeric"] + extra["categorical"]) | {TARGET}
     checks.append(_check("Strict features exclude dropped, relaxed-only and target columns",
                          not banned & set(strict), f"{len(strict)} strict columns"))
 
+    # fit on two different sets: if the output is the same, the step learned nothing from data
     fit_on_train = BookingFeatures().fit(train[strict]).transform(val[strict])
     fit_on_val = BookingFeatures().fit(val[strict]).transform(val[strict])
     checks.append(_check("BookingFeatures learns nothing from the data",
                          fit_on_train.equals(fit_on_val), "same output when fitted on train or validation"))
 
+    # fit only the first two steps (features + prep) on train, then compare the scaler's
+    # means with the training means and with the means of all the data
     prep = Pipeline(build_pipeline(LogisticRegression(), "strict", scale=True, config=config).steps[:2])
     prep.fit(train[strict], train[TARGET])
     _, plain, _ = get_column_groups("strict", config)
@@ -305,18 +334,25 @@ def run_leakage_audit():
 
     cleaned, _ = clean_classification(load_all_models(config), config)
     data = add_probe_columns(cleaned)
+    # the same 70/20/10 split as the models use (same seed), but keeping every column
     split = settings.get("split", {})
     X_train, X_val, X_test, y_train, y_val, y_test = make_split(
         data, candidate_columns(data), TARGET, split.get("val_size", 0.2),
         split.get("test_size", 0.1), seed)
-    parts = [X.assign(**{TARGET: y}) for X, y in ((X_train, y_train), (X_val, y_val), (X_test, y_test))]
-    train, val, test = parts
+    # put the target back next to the features in each part
+    train = X_train.assign(**{TARGET: y_train})
+    val = X_val.assign(**{TARGET: y_val})
+    test = X_test.assign(**{TARGET: y_test})
+    parts = [train, val, test]
 
     single = single_column_table(train, val, config, seed)
     injection = injection_table(train, val, config, seed=seed)
-    strict = sum(get_features("strict", config), [])
-    repeated = pd.DataFrame([{"part": name, **repeated_rows(train, part, strict)}
-                             for name, part in (("validation", val), ("test", test))])
+    numeric_cols, categorical_cols = get_features("strict", config)
+    strict = numeric_cols + categorical_cols
+    repeated = pd.DataFrame([
+        {"part": "validation", **repeated_rows(train, val, strict)},
+        {"part": "test", **repeated_rows(train, test, strict)},
+    ])
     checks = process_checks(cleaned, [p.drop(columns=[STATUS_GAP, ROOM_CHANGED]) for p in parts],
                             config, out_root, seed)
 
