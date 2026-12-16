@@ -1,0 +1,8 @@
+features,added_column,val_roc_auc,val_pr_auc,pr_auc_gain
+strict only,,0.7818251110071986,0.628040145698342,0.0
+strict + ReservationStatus,ReservationStatus,1.0,1.0,0.371959854301658
+strict + StatusDateMinusArrival,StatusDateMinusArrival,0.9999942697495706,0.9999865668768354,0.3719464211784934
+strict + AssignedRoomType,AssignedRoomType,0.7976100262760415,0.6484735382193834,0.02043339252104137
+strict + BookingChanges,BookingChanges,0.7898716511388544,0.6364986547241249,0.008458509025782934
+strict + DaysInWaitingList,DaysInWaitingList,0.7815967977085997,0.6265567835495957,-0.0014833621487463367
+strict + RequiredCarParkingSpaces,RequiredCarParkingSpaces,0.7918063105367058,0.6361972605269627,0.008157114828620693
