@@ -1,0 +1,21 @@
+outcome,probability,LeadTime,MarketSegment,DistributionChannel,CustomerType,Agent,ArrivalDateMonth,ADR,PreviousCancellations
+FP,0.8857592,19,Online TA,TA/TO,Transient,9,April,140.05,0
+FP,0.8824959,28,Online TA,TA/TO,Transient,9,January,130.9,0
+FP,0.85893667,321,Online TA,TA/TO,Transient,9,July,123.23,0
+FP,0.85703975,8,Online TA,TA/TO,Transient,9,February,74.8,0
+FP,0.8430584,315,Online TA,TA/TO,Transient,9,July,139.5,0
+FP,0.8134728,152,Online TA,TA/TO,Transient,9,July,184.34,0
+FP,0.8096149,189,Online TA,TA/TO,Transient,9,February,79.2,0
+FP,0.7920853,182,Online TA,TA/TO,Transient,9,July,147.9,0
+FP,0.78403944,287,Online TA,TA/TO,Transient,9,July,179.1,0
+FP,0.7745399,236,Online TA,TA/TO,Transient,9,April,113.4,0
+FN,0.012997769,27,Corporate,Corporate,Transient,NoAgent,June,65.0,1
+FN,0.018732501,1,Groups,TA/TO,Transient-Party,1,September,75.0,0
+FN,0.019194119,128,Online TA,TA/TO,Transient-Party,9,July,140.7,0
+FN,0.022909718,1,Online TA,TA/TO,Transient,9,July,109.0,0
+FN,0.024370445,0,Online TA,TA/TO,Transient,9,August,109.0,0
+FN,0.024852399,5,Corporate,Corporate,Transient-Party,NoAgent,May,110.0,0
+FN,0.026926069,0,Online TA,TA/TO,Transient,9,January,100.0,0
+FN,0.028506745,33,Offline TA/TO,TA/TO,Transient,28,March,85.0,0
+FN,0.029367488,141,Offline TA/TO,TA/TO,Transient,28,February,75.0,0
+FN,0.029469464,0,Direct,Direct,Transient,NoAgent,March,89.0,0
