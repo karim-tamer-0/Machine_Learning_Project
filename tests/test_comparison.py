@@ -42,3 +42,40 @@ def test_describe_params_is_readable():
 def test_every_model_has_an_owner():
     from src.classification.baseline import baseline_models
     assert set(baseline_models(42)) == set(OWNERS)
+
+
+def _write_best(folder, name, best):
+    import json
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{name}_best.json").write_text(json.dumps(best), encoding="utf-8")
+
+
+def test_optuna_source_is_used_when_it_exists(tmp_path):
+    from src.classification.comparison import tuning_effort, tuning_source
+    _write_best(tmp_path / "tuning", "xgboost",
+                {"best_params": {"model__max_depth": 8}, "n_iter": 25, "metrics": {"total_time_s": 10.0}})
+    _write_best(tmp_path / "tuning_optuna", "xgboost",
+                {"best_params": {"model__max_depth": 13}, "n_trials": 50, "tuning_time_s": 99.0})
+    folder, method, best = tuning_source("xgboost", "optuna", tmp_path)
+    assert folder == tmp_path / "tuning_optuna" and method == "Optuna"
+    assert best["best_params"] == {"model__max_depth": 13}
+    assert tuning_effort(best) == (50, 99.0)
+
+
+def test_model_without_optuna_result_falls_back_to_random_search(tmp_path):
+    from src.classification.comparison import tuning_effort, tuning_source
+    _write_best(tmp_path / "tuning", "random_forest",
+                {"best_params": {"model__max_depth": 33}, "n_iter": 25, "metrics": {"total_time_s": 10.0}})
+    folder, method, best = tuning_source("random_forest", "optuna", tmp_path)
+    assert folder == tmp_path / "tuning" and method == "random search"
+    assert tuning_effort(best) == (25, 10.0)
+
+
+def test_random_mode_ignores_optuna_results(tmp_path):
+    from src.classification.comparison import tuning_source
+    _write_best(tmp_path / "tuning", "xgboost",
+                {"best_params": {"model__max_depth": 8}, "n_iter": 25, "metrics": {"total_time_s": 10.0}})
+    _write_best(tmp_path / "tuning_optuna", "xgboost",
+                {"best_params": {"model__max_depth": 13}, "n_trials": 50, "tuning_time_s": 99.0})
+    _, method, best = tuning_source("xgboost", "random", tmp_path)
+    assert method == "random search" and best["best_params"] == {"model__max_depth": 8}

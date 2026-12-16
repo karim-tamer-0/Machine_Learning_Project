@@ -5,7 +5,11 @@ Decision Tree, MLP) are compared in ONE run under the same protocol, untuned and
     - the same strict features, the same split and the same 5-fold CV on the TRAINING set
     - each model with its own preprocessing (scaled for linear, Naive Bayes and MLP models;
       unscaled for tree models), built by the shared pipeline
-    - tuned = the best parameters saved by the tuning step (tuning/<model>_best.json)
+    - tuned = the best parameters saved by the tuning step:
+        --tuning random  (default): random search, tuning/<model>_best.json
+        --tuning optuna:            Optuna, tuning_optuna/<model>_best.json; a model with no
+                                    Optuna result keeps its random-search result, and the
+                                    tuning_method column says which one was used
     - each configuration is then fitted on train and scored once on the VALIDATION set
 
 Selection criterion (CV and validation only; the test set is never loaded here):
@@ -17,8 +21,13 @@ Selection criterion (CV and validation only; the test set is never loaded here):
 The decision threshold of the selected model is then chosen on the validation set with
 Member B's threshold experiment (src/classification/threshold.py), used as is.
 
-Run from the repo root:   python -m src.classification.comparison
+Outputs: comparison/ (random search) or comparison_optuna/ (Optuna).
+
+Run from the repo root:
+    python -m src.classification.comparison
+    python -m src.classification.comparison --tuning optuna
 """
+import argparse
 import json
 import time
 
@@ -28,7 +37,8 @@ import pandas as pd
 from src.classification.baseline import baseline_models, run_cv
 from src.classification.evaluate_baseline import evaluate_on_validation
 from src.classification.pipeline import build_pipeline
-from src.classification.threshold import load_tuned_pipeline, run_threshold_experiment
+from src.classification.threshold import (best_f1_threshold, load_tuned_pipeline,
+                                          metrics_at_threshold, run_threshold_experiment)
 from src.data.eda import BLUE, GRAY, _save, plt
 from src.data.loader import PROJECT_ROOT, load_config
 from src.data.split import get_cv, load_classification_split
@@ -39,6 +49,26 @@ THRESHOLD_RULE = "max F1 on validation"
 CRITERION = ("Highest mean CV PR-AUC (5-fold, training set). Configurations within one CV "
              "standard deviation of the best are tied; among them the highest validation "
              "PR-AUC wins, then the faster fit. The test set is not used.")
+TUNING_FOLDERS = {"random": "tuning", "optuna": "tuning_optuna"}
+METHOD_LABELS = {"random": "random search", "optuna": "Optuna"}
+
+
+def tuning_source(name, tuning, out_root):
+    """Where the tuned parameters of `name` come from: (folder, method, saved best result).
+    With 'optuna', a model that has no Optuna result falls back to its random-search result."""
+    folder = out_root / TUNING_FOLDERS[tuning]
+    method = tuning
+    if not (folder / f"{name}_best.json").exists():
+        folder, method = out_root / TUNING_FOLDERS["random"], "random"
+    best = json.loads((folder / f"{name}_best.json").read_text(encoding="utf-8"))
+    return folder, METHOD_LABELS[method], best
+
+
+def tuning_effort(best):
+    """(trials, seconds) from a saved result; random search and Optuna store them differently."""
+    if "n_trials" in best:
+        return best["n_trials"], best["tuning_time_s"]
+    return best["n_iter"], best["metrics"]["total_time_s"]
 
 
 def describe_params(params):
@@ -107,33 +137,44 @@ def plot_comparison(table, selected_name, out_dir):
     _save(fig, out_dir, "model_comparison.png")
 
 
-def run_comparison():
+def validation_threshold(pipeline, X_train, y_train, X_val, y_val):
+    """Max-F1 cutoff on the validation set for a pipeline fitted on train (Member B's rule)."""
+    pipeline.fit(X_train, y_train)
+    proba = pipeline.predict_proba(X_val)[:, 1]
+    threshold, _ = best_f1_threshold(y_val, proba)
+    return metrics_at_threshold(y_val, proba, threshold)
+
+
+def run_comparison(tuning="random"):
     config = load_config()
     seed = config["seed"]
-    out_dir = PROJECT_ROOT / config["classification"]["output_dir"] / "comparison"
+    out_root = PROJECT_ROOT / config["classification"]["output_dir"]
+    out_dir = out_root / ("comparison" if tuning == "random" else f"comparison_{tuning}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    tuning_dir = PROJECT_ROOT / config["classification"]["output_dir"] / "tuning"
 
     X_train, X_val, _, y_train, y_val, _ = load_classification_split("strict", config)
     cv = get_cv(config)
 
-    rows = []
+    rows, sources = [], {}
     for name, (model, scaled) in baseline_models(seed).items():
-        best = json.loads((tuning_dir / f"{name}_best.json").read_text(encoding="utf-8"))
+        tuning_dir, method, best = tuning_source(name, tuning, out_root)
+        sources[name] = (tuning_dir, best)
         baseline = build_pipeline(model, "strict", scale=scaled, config=config)
-        rows.append(evaluate_configuration(name, "baseline", baseline, scaled, {},
-                                           X_train, y_train, X_val, y_val, cv))
-        tuned = load_tuned_pipeline(name, config)
+        row = evaluate_configuration(name, "baseline", baseline, scaled, {},
+                                     X_train, y_train, X_val, y_val, cv)
+        row["tuning_method"] = "none"
+        rows.append(row)
+        tuned = load_tuned_pipeline(name, config, tuning_dir=tuning_dir)
         row = evaluate_configuration(name, "tuned", tuned, scaled, best["best_params"],
                                      X_train, y_train, X_val, y_val, cv)
-        row["tuning_trials"] = best["n_iter"]
-        row["tuning_time_s"] = best["metrics"]["total_time_s"]
+        row["tuning_method"] = method
+        row["tuning_trials"], row["tuning_time_s"] = tuning_effort(best)
         rows.append(row)
-        print(f"done: {name}")
+        print(f"done: {name} (tuned with {method})")
 
     table = pd.DataFrame(rows)
     selected, ranked = select_model(table)
-    columns = ["cv_rank", "model", "owner", "config", "preprocessing", "params",
+    columns = ["cv_rank", "model", "owner", "config", "tuning_method", "preprocessing", "params",
                "cv_pr_auc_mean", "cv_pr_auc_std", "cv_roc_auc_mean", "cv_f1_mean",
                "cv_recall_mean", "cv_precision_mean", "cv_accuracy_mean", "train_f1_mean",
                "val_pr_auc", "val_roc_auc", "val_f1", "val_recall", "val_precision",
@@ -141,13 +182,21 @@ def run_comparison():
                "tuning_time_s", "tied_with_best", "selected"]
     ranked[columns].to_csv(out_dir / "model_comparison.csv", index=False)
 
-    thresholds = run_threshold_experiment(selected["model"])
-    variant = thresholds[(thresholds["variant"] == "tuned") & (thresholds["rule"] == THRESHOLD_RULE)].iloc[0]
-    best_params = json.loads((tuning_dir / f"{selected['model']}_best.json").read_text(encoding="utf-8"))["best_params"]
+    tuning_dir, best = sources[selected["model"]]
+    if tuning == "random":
+        thresholds = run_threshold_experiment(selected["model"])
+        variant = thresholds[(thresholds["variant"] == "tuned")
+                             & (thresholds["rule"] == THRESHOLD_RULE)].iloc[0]
+    else:
+        # same max-F1 rule on validation, without rewriting the random-search threshold files
+        pipeline = load_tuned_pipeline(selected["model"], config, tuning_dir=tuning_dir)
+        variant = validation_threshold(pipeline, X_train, y_train, X_val, y_val)
+    best_params = best["best_params"]
     selection = {
         "criterion": CRITERION,
         "selected_model": selected["model"],
         "config": selected["config"],
+        "tuning_method": selected["tuning_method"],
         "feature_set": "strict",
         "preprocessing": selected["preprocessing"],
         "best_params": best_params,
@@ -165,7 +214,7 @@ def run_comparison():
     (out_dir / "selection.json").write_text(json.dumps(selection, indent=2), encoding="utf-8")
     plot_comparison(table, selected["model"], out_dir)
 
-    show = ["cv_rank", "model", "config", "cv_pr_auc_mean", "cv_pr_auc_std", "val_pr_auc",
+    show = ["cv_rank", "model", "config", "tuning_method", "cv_pr_auc_mean", "cv_pr_auc_std", "val_pr_auc",
             "val_f1", "train_f1_mean", "fit_time_per_fold_s", "tied_with_best", "selected"]
     print(ranked[show].round(4).to_string(index=False))
     print(json.dumps({k: v for k, v in selection.items() if k != "best_params"}, indent=2))
@@ -174,4 +223,7 @@ def run_comparison():
 
 
 if __name__ == "__main__":
-    run_comparison()
+    parser = argparse.ArgumentParser(description="Model comparison and selection (T8)")
+    parser.add_argument("--tuning", default="random", choices=list(TUNING_FOLDERS),
+                        help="which tuned parameters to compare (default: random search)")
+    run_comparison(parser.parse_args().tuning)
