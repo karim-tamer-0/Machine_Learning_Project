@@ -41,3 +41,16 @@ def test_plots_are_written(tmp_path):
     plot_confusion_matrices(rows, "test", tmp_path / "cm.png")
     plot_curves(y, proba * 0.9, proba, "test", tmp_path / "curves.png")
     assert (tmp_path / "cm.png").exists() and (tmp_path / "curves.png").exists()
+
+
+def test_selection_is_read_from_the_matching_comparison(tmp_path):
+    import json
+    from src.classification.final_evaluation import DEFAULT_SELECTED, selected_model
+    assert selected_model(tmp_path, "optuna") == DEFAULT_SELECTED
+    (tmp_path / "comparison").mkdir()
+    (tmp_path / "comparison" / "selection.json").write_text(json.dumps({"selected_model": "a"}))
+    assert selected_model(tmp_path, "optuna") == "a"  # falls back to comparison/
+    (tmp_path / "comparison_optuna").mkdir()
+    (tmp_path / "comparison_optuna" / "selection.json").write_text(json.dumps({"selected_model": "b"}))
+    assert selected_model(tmp_path, "optuna") == "b"
+    assert selected_model(tmp_path, "random") == "a"

@@ -41,8 +41,19 @@ METRICS = ["accuracy", "precision", "recall", "f1", "roc_auc", "pr_auc"]
 LABELS = {"accuracy": "Accuracy", "precision": "Precision", "recall": "Recall", "f1": "F1-score",
           "roc_auc": "ROC-AUC", "pr_auc": "PR-AUC"}
 TUNING_SOURCES = {"random": ("tuning", "random search"), "optuna": ("tuning_optuna", "Optuna")}
-# Used only when comparison/selection.json is not on disk (it is written by T8).
+# Used only when no selection.json is on disk (it is written by T8).
 DEFAULT_SELECTED = "xgboost"
+
+
+def selected_model(out_root, tuning="random"):
+    """Model chosen by T8 for this tuning method: comparison/ for random search,
+    comparison_<tuning>/ otherwise, falling back to comparison/ and then DEFAULT_SELECTED."""
+    folders = ["comparison"] if tuning == "random" else [f"comparison_{tuning}", "comparison"]
+    for folder in folders:
+        path = out_root / folder / "selection.json"
+        if path.exists():
+            return json.loads(path.read_text(encoding="utf-8"))["selected_model"]
+    return DEFAULT_SELECTED
 
 
 def cv_summary(name, pipeline, scaled, X_train, y_train, cv):
@@ -184,9 +195,7 @@ def run_final_evaluation(model_name="all", tuning="random"):
     config = load_config()
     out_root = PROJECT_ROOT / config["classification"]["output_dir"]
     root = out_root / ("final" if tuning == "random" else f"final_{tuning}")
-    selection = out_root / "comparison" / "selection.json"
-    selected = (json.loads(selection.read_text(encoding="utf-8"))["selected_model"]
-                if selection.exists() else DEFAULT_SELECTED)
+    selected = selected_model(out_root, tuning)
     names = list(MODELS) if model_name == "all" else [model_name]
     splits = load_classification_split("strict", config)
     cv = get_cv(config)
