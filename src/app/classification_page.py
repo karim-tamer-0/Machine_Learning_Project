@@ -143,8 +143,9 @@ def load_prediction_artifacts():
     try:
         return load_artifacts(), None
     except (FileNotFoundError, KeyError):
-        return None, ("The final classification model has not been saved yet (Member B, T10). "
-                      "Create it with `python main.py train --task classification`, then reload this page.")
+        return None, ("The final classification model has not been saved yet, so predictions are not "
+                      "available. Once the saved pipeline is in artifacts/classification/, reload this page. "
+                      "All the other tabs work without it.")
 
 
 def _fmt(value):
