@@ -1,0 +1,42 @@
+Classification leakage audit (T14): train and validation only, test never scored
+
+1. Single-column check (validation ROC-AUC of each column alone)
+   ReservationStatus            dropped               ROC-AUC 1.000  PR-AUC 1.000
+   StatusDateMinusArrival       derived from dropped  ROC-AUC 1.000  PR-AUC 1.000
+   Agent                        strict                ROC-AUC 0.657  PR-AUC 0.400
+   ReservationStatusDate        dropped               ROC-AUC 0.652  PR-AUC 0.446
+   LeadTime                     strict                ROC-AUC 0.633  PR-AUC 0.393
+   Country                      relaxed only          ROC-AUC 0.613  PR-AUC 0.392
+   MarketSegment                strict                ROC-AUC 0.603  PR-AUC 0.358
+   TotalOfSpecialRequests       relaxed only          ROC-AUC 0.594  PR-AUC 0.357
+   ADR                          strict                ROC-AUC 0.577  PR-AUC 0.354
+   RoomChanged                  derived from dropped  ROC-AUC 0.565  PR-AUC 0.334
+   Strongest strict column: Agent (0.657)
+
+2. Injection check (strict + one dropped column, untuned XGBoost, validation)
+   strict only                              PR-AUC 0.628  (+0.000)
+   strict + ReservationStatus               PR-AUC 1.000  (+0.372)
+   strict + StatusDateMinusArrival          PR-AUC 1.000  (+0.372)
+   strict + AssignedRoomType                PR-AUC 0.648  (+0.020)
+   strict + BookingChanges                  PR-AUC 0.636  (+0.008)
+   strict + DaysInWaitingList               PR-AUC 0.627  (-0.001)
+   strict + RequiredCarParkingSpaces        PR-AUC 0.636  (+0.008)
+
+3. Rows whose strict features exactly match a training row
+   validation   1094 of 10401 (10.5%), label agrees with the training majority 82.0%
+   test          507 of 5201 (9.7%), label agrees with the training majority 80.7%
+
+4. Process checks: 13 of 13 passed
+   [PASS] Train, validation and test share no rows (36403 / 10401 / 5201 rows)
+   [PASS] The three parts cover every cleaned row exactly once (52005 cleaned rows)
+   [PASS] Stratified split: same cancel rate in every part (0.303 / 0.303 / 0.303)
+   [PASS] No exact duplicate rows remain before the split (duplicates removed by clean_classification)
+   [PASS] Outlier limits are fixed numbers, not learned from the data (ADR 500, LeadTime 500, TotalNights 21, Babies 2)
+   [PASS] Strict features exclude dropped, relaxed-only and target columns (20 strict columns)
+   [PASS] BookingFeatures learns nothing from the data (same output when fitted on train or validation)
+   [PASS] Scaler statistics come from the training rows only (13 scaled columns match the training means, not the all-data means)
+   [PASS] PCA and LDA are pipeline steps fitted after preprocessing (features -> prep -> reducer -> model)
+   [PASS] Tuning outputs hold CV and validation scores only (no test scores) (tuning_optuna/*_best.json, optimised on 5-fold CV PR-AUC on train)
+   [PASS] Model selection uses CV and validation only (rule in comparison_optuna/selection.json)
+   [PASS] Decision cutoff is chosen on validation (max F1 on validation: 0.307)
+   [PASS] The selected model uses the strict features (strict)

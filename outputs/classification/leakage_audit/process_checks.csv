@@ -1,0 +1,14 @@
+check,passed,detail
+"Train, validation and test share no rows",True,36403 / 10401 / 5201 rows
+The three parts cover every cleaned row exactly once,True,52005 cleaned rows
+Stratified split: same cancel rate in every part,True,0.303 / 0.303 / 0.303
+No exact duplicate rows remain before the split,True,duplicates removed by clean_classification
+"Outlier limits are fixed numbers, not learned from the data",True,"ADR 500, LeadTime 500, TotalNights 21, Babies 2"
+"Strict features exclude dropped, relaxed-only and target columns",True,20 strict columns
+BookingFeatures learns nothing from the data,True,same output when fitted on train or validation
+Scaler statistics come from the training rows only,True,"13 scaled columns match the training means, not the all-data means"
+PCA and LDA are pipeline steps fitted after preprocessing,True,features -> prep -> reducer -> model
+Tuning outputs hold CV and validation scores only (no test scores),True,"tuning_optuna/*_best.json, optimised on 5-fold CV PR-AUC on train"
+Model selection uses CV and validation only,True,rule in comparison_optuna/selection.json
+Decision cutoff is chosen on validation,True,max F1 on validation: 0.307
+The selected model uses the strict features,True,strict
