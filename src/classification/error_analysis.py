@@ -30,8 +30,10 @@ from src.data.loader import PROJECT_ROOT, load_config
 from src.data.split import load_classification_split
 
 MODEL = "xgboost"
+# TP = canceled and caught, FP = false alarm, FN = missed cancellation, TN = correctly "not canceled"
 OUTCOMES = ["TP", "FP", "FN", "TN"]
 SEGMENT_COLUMNS = ["MarketSegment", "CustomerType", "DistributionChannel", "lead_time_band"]
+# lead time (days between booking and arrival) cut into bands: 0-7, 8-30, ...
 LEAD_TIME_BANDS = [-1, 7, 30, 90, 180, 365, np.inf]
 LEAD_TIME_LABELS = ["0-7", "8-30", "31-90", "91-180", "181-365", "366+"]
 PROFILE_COLUMNS = ["LeadTime", "ADR", "StaysInWeekNights", "StaysInWeekendNights", "Adults"]
@@ -40,7 +42,7 @@ SHARE_COLUMNS = {"share_previous_cancellation": ("PreviousCancellations", 0),
                  "share_repeated_guest": ("IsRepeatedGuest", 0)}
 ERROR_COLUMNS = ["LeadTime", "MarketSegment", "DistributionChannel", "CustomerType", "Agent",
                  "ArrivalDateMonth", "ADR", "PreviousCancellations"]
-MIN_SEGMENT_SIZE = 50
+MIN_SEGMENT_SIZE = 50     # smaller segments are skipped: their rates would be too noisy
 
 
 def source_column(name, categorical):
@@ -53,19 +55,37 @@ def source_column(name, categorical):
 
 
 def gain_importance(pipeline, categorical):
-    """Share of the total XGBoost gain per source column (sums to 1)."""
+    """Share of the total XGBoost gain per source column (sums to 1).
+
+    Gain = how much the loss went down at every split that used a column, added up over all
+    trees. XGBoost names the encoded columns f0, f1, f2 ...; we turn them back into real names,
+    then add the one-hot columns together (MarketSegment_Groups + MarketSegment_Direct + ...).
+    """
     names = pipeline.named_steps["prep"].get_feature_names_out()
     scores = pipeline.named_steps["model"].get_booster().get_score(importance_type="total_gain")
-    gain = pd.Series({names[int(k[1:])]: v for k, v in scores.items()})
-    grouped = gain.groupby([source_column(n, categorical) for n in gain.index]).sum()
+    gain = {}
+    for key, value in scores.items():          # key looks like "f12"
+        column = names[int(key[1:])]           # "f12" -> the 13th encoded column's name
+        gain[column] = value
+    gain = pd.Series(gain)
+    sources = [source_column(name, categorical) for name in gain.index]
+    grouped = gain.groupby(sources).sum()
     return (grouped / grouped.sum()).sort_values(ascending=False)
 
 
 def outcome_labels(y_true, pred):
-    """TP / FP / FN / TN for every booking."""
-    y_true, pred = np.asarray(y_true), np.asarray(pred)
-    return np.select([(y_true == 1) & (pred == 1), (y_true == 0) & (pred == 1),
-                      (y_true == 1) & (pred == 0)], ["TP", "FP", "FN"], "TN")
+    """TP / FP / FN / TN for every booking (y_true = what happened, pred = what we said)."""
+    labels = []
+    for actual, predicted in zip(np.asarray(y_true), np.asarray(pred)):
+        if actual == 1 and predicted == 1:
+            labels.append("TP")      # canceled, and we said canceled
+        elif actual == 0 and predicted == 1:
+            labels.append("FP")      # not canceled, but we said canceled (false alarm)
+        elif actual == 1 and predicted == 0:
+            labels.append("FN")      # canceled, but we said not canceled (missed)
+        else:
+            labels.append("TN")      # not canceled, and we said not canceled
+    return np.array(labels)
 
 
 def segment_table(frame, columns, min_size=MIN_SEGMENT_SIZE):
@@ -76,8 +96,12 @@ def segment_table(frame, columns, min_size=MIN_SEGMENT_SIZE):
         for value, g in frame.groupby(col, observed=True):
             if len(g) < min_size:
                 continue
-            c = g["outcome"].value_counts()
-            tp, fp, fn, tn = (int(c.get(k, 0)) for k in OUTCOMES)
+            counts = g["outcome"].value_counts()
+            tp = int(counts.get("TP", 0))
+            fp = int(counts.get("FP", 0))
+            fn = int(counts.get("FN", 0))
+            tn = int(counts.get("TN", 0))
+            # (a rate is NaN when its denominator is 0, e.g. no cancellations in the segment)
             rows.append({
                 "segment": col, "value": str(value), "n": len(g),
                 "cancel_rate": (tp + fn) / len(g),
@@ -99,7 +123,8 @@ def outcome_profiles(frame, columns=PROFILE_COLUMNS):
     table = groups[columns].median()
     for name, (col, above) in SHARE_COLUMNS.items():
         if col in frame:
-            table[name] = groups[col].apply(lambda s: (s > above).mean())
+            has_value = frame[col] > above              # True/False per booking
+            table[name] = has_value.groupby(frame["outcome"]).mean()   # share of True
     table["mean_probability"] = frame.groupby("outcome")["probability"].mean()
     table["n"] = frame["outcome"].value_counts()
     return table.reindex(OUTCOMES)
@@ -146,7 +171,8 @@ def plot_probabilities(frame, threshold, path):
 
 
 def plot_segment_errors(segments, path):
-    """Missed-cancellation rate and false-alarm rate for each market segment and lead-time band."""
+    """Missed-cancellation rate and false-alarm rate for each market segment and lead-time band.
+    Two bars per segment; the list is reversed so the first segment is drawn at the top."""
     show = segments[segments["segment"].isin(["MarketSegment", "lead_time_band"])].copy()
     show["label"] = show["segment"].str.replace("lead_time_band", "lead time") + ": " + show["value"]
     show = show.iloc[::-1]
@@ -206,12 +232,15 @@ def run_error_analysis():
     categorical = config["classification"]["features"]["strict"]["categorical"]
 
     X_train, X_val, X_test, y_train, y_val, y_test = load_classification_split("strict", config)
+    # the selected model with its Optuna settings, trained on the training set only
     pipeline = load_tuned_pipeline(MODEL, config, tuning_dir=out_root / "tuning_optuna")
     pipeline.fit(X_train, y_train)
     val_proba = pipeline.predict_proba(X_val)[:, 1]
     threshold = selection_threshold(out_root, y_val, val_proba)
 
-    # 1. importance: gain (from training) and permutation (on validation)
+    # 1. importance: gain (from training) and permutation (on validation).
+    #    Permutation: shuffle one column so it carries no information, and see how much the
+    #    validation PR-AUC drops. Repeated 5 times; a big drop = the model needs that column.
     perm = permutation_importance(pipeline, X_val, y_val, scoring="average_precision",
                                   n_repeats=5, random_state=seed, n_jobs=1)
     importance = pd.DataFrame({"permutation_drop": perm.importances_mean,
@@ -229,7 +258,7 @@ def run_error_analysis():
     frame = X_test.copy()
     frame["y"] = np.asarray(y_test)
     frame["probability"] = test_proba
-    frame["outcome"] = outcome_labels(frame["y"], test_proba >= threshold)
+    frame["outcome"] = outcome_labels(frame["y"], test_proba >= threshold)   # >= cutoff -> "canceled"
     frame["lead_time_band"] = pd.cut(frame["LeadTime"], LEAD_TIME_BANDS, labels=LEAD_TIME_LABELS)
     counts = frame["outcome"].value_counts().reindex(OUTCOMES, fill_value=0)
 

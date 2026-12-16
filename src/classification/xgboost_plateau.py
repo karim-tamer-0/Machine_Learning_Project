@@ -24,11 +24,11 @@ from src.data.eda import BLUE, GRAY, _save, plt
 from src.data.loader import PROJECT_ROOT, load_config
 from src.data.split import get_cv, load_classification_split
 
-NAME = "xgboost_wide"
+NAME = "xgboost_wide"     # file names of the wider search: tuning/xgboost_wide_*
 
 
 def running_best(scores):
-    """Best score found so far after each trial."""
+    """Best score found so far after each trial, e.g. [0.50, 0.58, 0.55] -> [0.50, 0.58, 0.58]."""
     return np.maximum.accumulate(np.asarray(scores, dtype=float))
 
 
@@ -39,6 +39,8 @@ def tuned_xgboost_pipeline(params, config):
 
 
 def plot_plateau(trial_scores, original_best, original_std, n_original, out_dir):
+    """Every trial's score (dots), the best so far (line), and the first search's best
+    with a grey band of one fold std around it."""
     trials = np.arange(1, len(trial_scores) + 1)
     best = running_best(trial_scores)
     fig, ax = plt.subplots(figsize=(9, 4.4))
@@ -65,6 +67,7 @@ def run_plateau_check():
     out_dir = PROJECT_ROOT / config["classification"]["output_dir"] / "tuning"
     seed = config["seed"]
 
+    # 1. the wider random search (Member B's tune_model): 5-fold CV PR-AUC on the training set
     X_train, X_val, _, y_train, y_val, _ = load_classification_split("strict", config)
     model, scaled = baseline_models(seed)["xgboost"]
     pipeline = build_pipeline(model, "strict", scale=scaled, config=config)
@@ -73,18 +76,25 @@ def run_plateau_check():
                         seed, scaled=scaled)
     save_tuning_result(result, NAME, out_dir, seed)
 
+    # 2. compare the first search's best with the wider search's best, on CV and validation
     original = json.loads((out_dir / "xgboost_best.json").read_text(encoding="utf-8"))
     original_cv = pd.read_csv(out_dir / "xgboost_cv_results.csv")
+    searches = [
+        {"search": "first search", "params": original["best_params"], "n_trials": original["n_iter"],
+         "cv_pr_auc_mean": original["metrics"]["cv_pr_auc_mean"],
+         "cv_pr_auc_std": original["metrics"]["cv_pr_auc_std"]},
+        {"search": "wider search", "params": result["best_params"], "n_trials": settings["n_iter"],
+         "cv_pr_auc_mean": result["row"]["cv_pr_auc_mean"],
+         "cv_pr_auc_std": result["row"]["cv_pr_auc_std"]},
+    ]
     rows = []
-    for label, params, cv_mean, cv_std, n in (
-            ("first search", original["best_params"], original["metrics"]["cv_pr_auc_mean"],
-             original["metrics"]["cv_pr_auc_std"], original["n_iter"]),
-            ("wider search", result["best_params"], result["row"]["cv_pr_auc_mean"],
-             result["row"]["cv_pr_auc_std"], settings["n_iter"])):
-        fitted = tuned_xgboost_pipeline(params, config).fit(X_train, y_train)
+    for search in searches:
+        fitted = tuned_xgboost_pipeline(search["params"], config).fit(X_train, y_train)
         metrics, _ = evaluate_on_validation(fitted, X_val, y_val)
-        rows.append({"search": label, "n_trials": n, "cv_pr_auc_mean": cv_mean, "cv_pr_auc_std": cv_std,
-                     **{f"val_{k}": v for k, v in metrics.items()}})
+        row = {k: search[k] for k in ("search", "n_trials", "cv_pr_auc_mean", "cv_pr_auc_std")}
+        for metric, value in metrics.items():
+            row[f"val_{metric}"] = value
+        rows.append(row)
     summary = pd.DataFrame(rows)
     summary["cv_gain_over_first"] = summary["cv_pr_auc_mean"] - summary["cv_pr_auc_mean"].iloc[0]
     summary.to_csv(out_dir / "xgboost_plateau_summary.csv", index=False)
