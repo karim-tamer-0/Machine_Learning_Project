@@ -46,6 +46,18 @@ python -m pytest -q                                         # run all tests
 
 Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `baseline_validation_metrics.csv`, `confusion_matrix_baseline_*.png` and `splits/split_indices.csv`.
 
+## Classification (IsCanceled): Milestone 2, Member A
+
+```bash
+python -m src.classification.optuna_tuning                          # Optuna tuning: LR, Gaussian NB, XGBoost
+python -m src.classification.comparison --tuning optuna             # T8: compare all six models, select one
+python -m src.classification.final_evaluation --tuning optuna       # T9: CV, validation and final test results
+python -m src.classification.error_analysis                         # T9: feature importance and error analysis
+streamlit run app/classification.py                                 # T13: classification page (results + prediction)
+```
+
+The page reads the saved results in `outputs/classification/` and predicts with the saved final pipeline; it trains nothing.
+
 ## Regression (Task A, ADR): Milestone 2 models
 
 - Target: `ADR` (average daily rate). Prediction point: booking creation time, so post-booking columns (IsCanceled, ReservationStatus*, AssignedRoomType, BookingChanges, DaysInWaitingList) and the raw Agent/Company IDs are dropped. `HasAgent` and `HasCompany` are retained as repaired binary flags.
