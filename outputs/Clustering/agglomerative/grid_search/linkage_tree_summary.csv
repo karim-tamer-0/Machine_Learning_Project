@@ -1,0 +1,11 @@
+weighting,config_id,config_order,linkage,metric,n_samples,tree_build_time_seconds,cut_tree_batch_time_seconds,cut_time_seconds_amortized_per_k,z_artifact_path
+norm_based,ward_euclidean,0,ward,euclidean,10000,1.669961699983105,0.38788349996320903,0.0387883499963209,linkage/norm_based/ward_euclidean_Z.npy
+norm_based,average_euclidean,1,average,euclidean,10000,1.4375656999764033,0.42243659996893257,0.04224365999689326,linkage/norm_based/average_euclidean_Z.npy
+norm_based,average_manhattan,2,average,manhattan,10000,1.4966826000018045,0.4375586999813095,0.04375586999813095,linkage/norm_based/average_manhattan_Z.npy
+norm_based,complete_euclidean,3,complete,euclidean,10000,1.6937657000380568,0.46725629997672513,0.04672562999767251,linkage/norm_based/complete_euclidean_Z.npy
+norm_based,complete_manhattan,4,complete,manhattan,10000,1.6776662000338547,0.40321850002510473,0.04032185000251047,linkage/norm_based/complete_manhattan_Z.npy
+variance_matched,ward_euclidean,0,ward,euclidean,10000,1.5164449000149034,0.4188366000307724,0.041883660003077236,linkage/variance_matched/ward_euclidean_Z.npy
+variance_matched,average_euclidean,1,average,euclidean,10000,1.7556828999659047,0.46972510003251955,0.046972510003251956,linkage/variance_matched/average_euclidean_Z.npy
+variance_matched,average_manhattan,2,average,manhattan,10000,1.4485103999613784,0.48803200002294034,0.04880320000229403,linkage/variance_matched/average_manhattan_Z.npy
+variance_matched,complete_euclidean,3,complete,euclidean,10000,1.3851828000042588,0.4106152000022121,0.04106152000022121,linkage/variance_matched/complete_euclidean_Z.npy
+variance_matched,complete_manhattan,4,complete,manhattan,10000,1.4712647999986075,0.4199934999924153,0.04199934999924153,linkage/variance_matched/complete_manhattan_Z.npy

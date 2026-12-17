@@ -1,0 +1,6 @@
+2026-12-18 01:03:06,486 INFO Agglomerative checkpoint orchestrator (combine-only)
+2026-12-18 01:03:06,486 INFO Environment: {"matplotlib": "3.11.2", "numpy": "2.5.4", "pandas": "3.1.0", "platform": "Windows-11-10.0.26300-SP0", "python": "3.15.2", "scikit_learn": "1.9.1", "scipy": "1.18.1"}
+2026-12-18 01:03:06,486 INFO Spec commit SHA: 193ddd5d9784a209e60d6b6359c3776d1f9b0720
+2026-12-18 01:03:06,486 INFO Loaded preprocessing metadata sha256=ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20
+2026-12-18 01:03:06,494 INFO Wrote baseline-vs-tuned comparison table (4 rows) to C:\Asser\Machine learning project\Machine_Learning_Project\outputs\Clustering\agglomerative\comparison\baseline_vs_tuned.csv
+2026-12-18 01:03:06,495 INFO Checkpoint artifacts combined in 0.13 s; outputs under C:\Asser\Machine learning project\Machine_Learning_Project\outputs\Clustering\agglomerative

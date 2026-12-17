@@ -1,0 +1,124 @@
+{
+  "method": "grid_search",
+  "search_space": {
+    "configurations": [
+      {
+        "config_id": "ward_euclidean",
+        "linkage": "ward",
+        "metric": "euclidean"
+      },
+      {
+        "config_id": "average_euclidean",
+        "linkage": "average",
+        "metric": "euclidean"
+      },
+      {
+        "config_id": "average_manhattan",
+        "linkage": "average",
+        "metric": "manhattan"
+      },
+      {
+        "config_id": "complete_euclidean",
+        "linkage": "complete",
+        "metric": "euclidean"
+      },
+      {
+        "config_id": "complete_manhattan",
+        "linkage": "complete",
+        "metric": "manhattan"
+      }
+    ],
+    "n_configurations": 5,
+    "k_values": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "candidates_per_weighting": 50,
+    "total_candidates": 100
+  },
+  "optimization_metric": "metric-matched silhouette on the seed-42 10,000-row Main sample",
+  "constraints": {
+    "k_min": 3,
+    "k_max": 12,
+    "min_cluster_share": 0.01,
+    "size_guard_rule": "min_cluster_share >= 0.01"
+  },
+  "uses_labels_or_outcome_columns": false,
+  "uses_labels_or_outcome_columns_statement": "No cluster labels and no outcome columns are used in the grid search, internal metrics or deployed-model selection.",
+  "gap_definition": "Delta(k) = Z[n-k, 2] - Z[n-k-1, 2] for k=3..12, n=10000, 0-indexed SciPy linkage matrix Z.",
+  "meaningful_jump_definition": "Delta(k) is at least the third-largest gap among Delta(3)..Delta(12) for that configuration; ties at the cutoff are included.",
+  "selection_rule": "Per weighting, select the highest-silhouette valid candidate whose gap is meaningful; ties by silhouette (1e-12), lower DB, higher CH, smaller k, then fixed configuration order. If no valid candidate has a meaningful gap, select the highest-silhouette valid candidate and flag supported_by_merge_heights=false. If no valid candidate exists, stop.",
+  "supporting_metrics": [
+    "davies_bouldin",
+    "calinski_harabasz"
+  ],
+  "per_weighting": {
+    "norm_based": {
+      "weighting": "norm_based",
+      "config_id": "ward_euclidean",
+      "config_order": 0,
+      "linkage": "ward",
+      "metric": "euclidean",
+      "k": 3,
+      "n_samples": 10000,
+      "silhouette": 0.13554188237942114,
+      "silhouette_metric": "euclidean",
+      "davies_bouldin": 2.178050740157057,
+      "calinski_harabasz": 1695.2521761400353,
+      "min_cluster_share": 0.253,
+      "valid": true,
+      "tree_build_time_seconds": 1.669961699983105,
+      "cut_tree_batch_time_seconds": 0.38788349996320903,
+      "cut_time_seconds": 0.0387883499963209,
+      "delta_k": 11.974326666931589,
+      "gap_top3_threshold": 7.4431550834315345,
+      "gap_meaningful": true,
+      "selected": false,
+      "supported_by_merge_heights": true,
+      "selection_fallback_used": false
+    },
+    "variance_matched": {
+      "weighting": "variance_matched",
+      "config_id": "complete_manhattan",
+      "config_order": 4,
+      "linkage": "complete",
+      "metric": "manhattan",
+      "k": 4,
+      "n_samples": 10000,
+      "silhouette": 0.17741972528501648,
+      "silhouette_metric": "manhattan",
+      "davies_bouldin": 2.36149456591047,
+      "calinski_harabasz": 1044.4788808787382,
+      "min_cluster_share": 0.1103,
+      "valid": true,
+      "tree_build_time_seconds": 1.4712647999986075,
+      "cut_tree_batch_time_seconds": 0.4199934999924153,
+      "cut_time_seconds": 0.04199934999924153,
+      "delta_k": 1.8057711875650106,
+      "gap_top3_threshold": 0.812752068782661,
+      "gap_meaningful": true,
+      "selected": false,
+      "supported_by_merge_heights": true,
+      "selection_fallback_used": false
+    }
+  },
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "spec_commit_sha": "193ddd5d9784a209e60d6b6359c3776d1f9b0720",
+  "preprocessing_metadata_sha256": "ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20"
+}

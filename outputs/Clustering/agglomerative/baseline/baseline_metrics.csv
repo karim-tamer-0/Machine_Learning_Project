@@ -1,0 +1,3 @@
+weighting,config_id,linkage,metric,k,silhouette,silhouette_metric,davies_bouldin,calinski_harabasz,min_cluster_share,fit_time_seconds,valid,refit_ari_tree_vs_sklearn,tree_build_time_seconds,cut_time_seconds,delta_k,gap_top3_threshold,gap_meaningful
+norm_based,ward_euclidean,ward,euclidean,8,0.1261370783746537,euclidean,1.8251309286776813,1276.0025789082717,0.0613,2.2882768000126816,True,1.0,1.728573200001847,0.3860588999814354,0.2324799304472549,7.4431550834315345,False
+variance_matched,ward_euclidean,ward,euclidean,8,0.1261303974376668,euclidean,2.1596158059925115,778.1865793658013,0.0333,2.215130499971565,True,1.0,1.4385930999997072,0.4071216000011191,4.960649620838666,14.041694466116638,False

@@ -1,0 +1,7 @@
+weighting,linkage,available,config_id,metric,k,silhouette,davies_bouldin,calinski_harabasz,min_cluster_share,gap_meaningful,is_deployed
+norm_based,ward,True,ward_euclidean,euclidean,3.0,0.13554188237942114,2.178050740157057,1695.2521761400353,0.253,True,True
+norm_based,average,False,,,,,,,,,False
+norm_based,complete,True,complete_euclidean,euclidean,3.0,0.10949969520493644,2.337937565026634,1452.5296563589015,0.3307,True,False
+variance_matched,ward,True,ward_euclidean,euclidean,3.0,0.12856227462499376,2.3820839537602856,1095.0106485033366,0.1503,True,False
+variance_matched,average,False,,,,,,,,,False
+variance_matched,complete,True,complete_manhattan,manhattan,8.0,0.1935312210691407,2.230678929777379,619.5842644731373,0.0243,False,False

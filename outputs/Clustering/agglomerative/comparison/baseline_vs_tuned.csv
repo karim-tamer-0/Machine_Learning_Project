@@ -1,0 +1,5 @@
+weighting,model_role,config_id,linkage,metric,k,silhouette,davies_bouldin,calinski_harabasz,min_cluster_share,fit_time_seconds,valid,refit_ari_tree_vs_sklearn,gap_meaningful,supported_by_merge_heights
+norm_based,baseline,ward_euclidean,ward,euclidean,8,0.1261370783746537,1.8251309286776813,1276.0025789082717,0.0613,2.2882768000126816,True,1.0,False,
+norm_based,tuned,ward_euclidean,ward,euclidean,3,0.13554188237942114,2.178050740157057,1695.2521761400353,0.253,2.1569212999893352,True,1.0,True,True
+variance_matched,baseline,ward_euclidean,ward,euclidean,8,0.1261303974376668,2.1596158059925115,778.1865793658013,0.0333,2.215130499971565,True,1.0,False,
+variance_matched,tuned,complete_manhattan,complete,manhattan,4,0.17741972528501648,2.36149456591047,1044.4788808787382,0.1103,2.197791199956555,True,1.0,True,True

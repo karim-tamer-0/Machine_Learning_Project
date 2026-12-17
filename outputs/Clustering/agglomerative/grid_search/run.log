@@ -1,0 +1,52 @@
+2026-12-18 01:01:23,759 INFO Agglomerative grid search started (method=grid_search)
+2026-12-18 01:01:23,759 INFO Environment: {"matplotlib": "3.11.2", "numpy": "2.5.4", "pandas": "3.1.0", "platform": "Windows-11-10.0.26300-SP0", "python": "3.15.2", "scikit_learn": "1.9.1", "scipy": "1.18.1"}
+2026-12-18 01:01:23,759 INFO Spec commit SHA: 193ddd5d9784a209e60d6b6359c3776d1f9b0720
+2026-12-18 01:01:23,759 INFO Library versions recorded in output metadata
+2026-12-18 01:01:23,761 INFO Loaded preprocessing metadata sha256=ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20
+2026-12-18 01:01:23,781 INFO Weighting norm_based: loaded seed-42 Main sample matrix (10000, 44) (10000 rows)
+2026-12-18 01:01:23,782 INFO Weighting norm_based / metric euclidean: building condensed distance vector (~400.0 MB float64)
+2026-12-18 01:01:24,839 INFO Weighting norm_based / metric euclidean: pdist completed in 1.056 s
+2026-12-18 01:01:26,511 INFO Weighting norm_based / config ward_euclidean: linkage tree built in 1.670 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\norm_based\ward_euclidean_Z.npy
+2026-12-18 01:01:26,899 INFO Weighting norm_based / config ward_euclidean: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.3879 s (0.0388 s amortized per k)
+2026-12-18 01:01:28,340 INFO Weighting norm_based / config average_euclidean: linkage tree built in 1.438 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\norm_based\average_euclidean_Z.npy
+2026-12-18 01:01:28,763 INFO Weighting norm_based / config average_euclidean: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4224 s (0.0422 s amortized per k)
+2026-12-18 01:01:30,459 INFO Weighting norm_based / config complete_euclidean: linkage tree built in 1.694 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\norm_based\complete_euclidean_Z.npy
+2026-12-18 01:01:30,927 INFO Weighting norm_based / config complete_euclidean: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4673 s (0.0467 s amortized per k)
+2026-12-18 01:01:30,928 INFO Weighting norm_based / metric euclidean: constructing square precomputed distance matrix (10,000 x 10,000 float64, ~800.0 MB); condensed vector (~400.0 MB) remains during conversion; expected peak ~0.8-1.2 GB
+2026-12-18 01:01:31,397 INFO Weighting norm_based / metric euclidean: freed condensed distance vector; square matrix retained only for silhouette computation
+2026-12-18 01:01:43,051 INFO Weighting norm_based / metric euclidean: silhouette and diagnostics complete; freed square distance matrix and ran garbage collection before next matrix
+2026-12-18 01:01:43,051 INFO Weighting norm_based / metric manhattan: building condensed distance vector (~400.0 MB float64)
+2026-12-18 01:01:44,198 INFO Weighting norm_based / metric manhattan: pdist completed in 1.147 s
+2026-12-18 01:01:45,697 INFO Weighting norm_based / config average_manhattan: linkage tree built in 1.497 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\norm_based\average_manhattan_Z.npy
+2026-12-18 01:01:46,136 INFO Weighting norm_based / config average_manhattan: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4376 s (0.0438 s amortized per k)
+2026-12-18 01:01:47,816 INFO Weighting norm_based / config complete_manhattan: linkage tree built in 1.678 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\norm_based\complete_manhattan_Z.npy
+2026-12-18 01:01:48,220 INFO Weighting norm_based / config complete_manhattan: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4032 s (0.0403 s amortized per k)
+2026-12-18 01:01:48,221 INFO Weighting norm_based / metric manhattan: constructing square precomputed distance matrix (10,000 x 10,000 float64, ~800.0 MB); condensed vector (~400.0 MB) remains during conversion; expected peak ~0.8-1.2 GB
+2026-12-18 01:01:48,646 INFO Weighting norm_based / metric manhattan: freed condensed distance vector; square matrix retained only for silhouette computation
+2026-12-18 01:01:57,029 INFO Weighting norm_based / metric manhattan: silhouette and diagnostics complete; freed square distance matrix and ran garbage collection before next matrix
+2026-12-18 01:01:57,047 INFO Weighting variance_matched: loaded seed-42 Main sample matrix (10000, 44) (10000 rows)
+2026-12-18 01:01:57,047 INFO Weighting variance_matched / metric euclidean: building condensed distance vector (~400.0 MB float64)
+2026-12-18 01:01:58,048 INFO Weighting variance_matched / metric euclidean: pdist completed in 1.001 s
+2026-12-18 01:01:59,567 INFO Weighting variance_matched / config ward_euclidean: linkage tree built in 1.516 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\ward_euclidean_Z.npy
+2026-12-18 01:01:59,986 INFO Weighting variance_matched / config ward_euclidean: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4188 s (0.0419 s amortized per k)
+2026-12-18 01:02:01,746 INFO Weighting variance_matched / config average_euclidean: linkage tree built in 1.756 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\average_euclidean_Z.npy
+2026-12-18 01:02:02,217 INFO Weighting variance_matched / config average_euclidean: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4697 s (0.0470 s amortized per k)
+2026-12-18 01:02:03,605 INFO Weighting variance_matched / config complete_euclidean: linkage tree built in 1.385 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\complete_euclidean_Z.npy
+2026-12-18 01:02:04,016 INFO Weighting variance_matched / config complete_euclidean: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4106 s (0.0411 s amortized per k)
+2026-12-18 01:02:04,017 INFO Weighting variance_matched / metric euclidean: constructing square precomputed distance matrix (10,000 x 10,000 float64, ~800.0 MB); condensed vector (~400.0 MB) remains during conversion; expected peak ~0.8-1.2 GB
+2026-12-18 01:02:04,423 INFO Weighting variance_matched / metric euclidean: freed condensed distance vector; square matrix retained only for silhouette computation
+2026-12-18 01:02:15,353 INFO Weighting variance_matched / metric euclidean: silhouette and diagnostics complete; freed square distance matrix and ran garbage collection before next matrix
+2026-12-18 01:02:15,353 INFO Weighting variance_matched / metric manhattan: building condensed distance vector (~400.0 MB float64)
+2026-12-18 01:02:16,574 INFO Weighting variance_matched / metric manhattan: pdist completed in 1.221 s
+2026-12-18 01:02:18,024 INFO Weighting variance_matched / config average_manhattan: linkage tree built in 1.449 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\average_manhattan_Z.npy
+2026-12-18 01:02:18,513 INFO Weighting variance_matched / config average_manhattan: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4880 s (0.0488 s amortized per k)
+2026-12-18 01:02:19,988 INFO Weighting variance_matched / config complete_manhattan: linkage tree built in 1.471 s; saved Z to C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\complete_manhattan_Z.npy
+2026-12-18 01:02:20,409 INFO Weighting variance_matched / config complete_manhattan: cut_tree for k=[3, 4, 5, 6, 7, 8, 9, 10, 11, 12] completed in 0.4200 s (0.0420 s amortized per k)
+2026-12-18 01:02:20,410 INFO Weighting variance_matched / metric manhattan: constructing square precomputed distance matrix (10,000 x 10,000 float64, ~800.0 MB); condensed vector (~400.0 MB) remains during conversion; expected peak ~0.8-1.2 GB
+2026-12-18 01:02:20,841 INFO Weighting variance_matched / metric manhattan: freed condensed distance vector; square matrix retained only for silhouette computation
+2026-12-18 01:02:28,654 INFO Weighting variance_matched / metric manhattan: silhouette and diagnostics complete; freed square distance matrix and ran garbage collection before next matrix
+2026-12-18 01:02:28,657 INFO Selected deployed candidate for norm_based: config=ward_euclidean k=3 silhouette=0.135542 supported_by_merge_heights=True fallback_used=False
+2026-12-18 01:02:28,659 INFO Selected deployed candidate for variance_matched: config=complete_manhattan k=4 silhouette=0.177420 supported_by_merge_heights=True fallback_used=False
+2026-12-18 01:02:31,213 INFO Tuned norm_based: ward_euclidean k=3 standalone sklearn fit 2.157 s; tree_cut_vs_sklearn_ari=1.000000
+2026-12-18 01:02:33,833 INFO Tuned variance_matched: complete_manhattan k=4 standalone sklearn fit 2.198 s; tree_cut_vs_sklearn_ari=1.000000
+2026-12-18 01:02:33,838 INFO Grid search completed in 70.20 s; outputs written under C:\Asser\Machine learning project\Machine_Learning_Project\outputs\Clustering\agglomerative\grid_search

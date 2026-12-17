@@ -1,0 +1,58 @@
+{
+  "stage": "grid_search",
+  "method": "grid_search",
+  "started_utc": "2026-12-17T23:01:23.634236+00:00",
+  "finished_utc": "2026-12-17T23:02:33.838446+00:00",
+  "stage_elapsed_seconds": 70.20411400002195,
+  "spec_commit_sha": "193ddd5d9784a209e60d6b6359c3776d1f9b0720",
+  "git_head_sha": "193ddd5d9784a209e60d6b6359c3776d1f9b0720",
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "preprocessing": {
+    "metadata_path": "outputs/Clustering/agglomerative/preprocessing/preprocessing_metadata.json",
+    "metadata_sha256": "ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20",
+    "input_sha256": "6796f5b9b2b9e7281662b29730fc2880f8e614107d0d14d09be2ede1a6e605a4",
+    "final_rows": 49859
+  },
+  "sample": {
+    "size": 10000,
+    "primary_seed": 42,
+    "stability_seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ]
+  },
+  "candidate_count": 100,
+  "selected_configs": {
+    "norm_based": {
+      "config_id": "ward_euclidean",
+      "k": 3,
+      "supported_by_merge_heights": true,
+      "selection_fallback_used": false
+    },
+    "variance_matched": {
+      "config_id": "complete_manhattan",
+      "k": 4,
+      "supported_by_merge_heights": true,
+      "selection_fallback_used": false
+    }
+  },
+  "memory_management": "Square 10,000x10,000 float64 precomputed distance matrix (~800 MB) needed for silhouette_score; condensed vector (~400 MB) present during conversion; expected peak ~0.8-1.2 GB. Each weighting/metric matrix is freed with garbage collection before the next one is built; see run.log.",
+  "outputs": {
+    "grid_search_dir": "outputs/Clustering/agglomerative/grid_search",
+    "run_log": "outputs/Clustering/agglomerative/grid_search/run.log"
+  },
+  "artifacts": {
+    "linkage_dir": "artifacts/clustering/agglomerative/linkage"
+  }
+}
