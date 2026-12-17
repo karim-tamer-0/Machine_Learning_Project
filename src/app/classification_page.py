@@ -6,7 +6,8 @@ It shows the saved classification results and predicts IsCanceled for a new book
     Tuning        search spaces and best settings, Optuna vs random search
     Final test    per-model metrics, confusion matrices, ROC and PR curves (T9)
     Insights      feature importance and error analysis (T9), strict vs relaxed, PCA, LDA
-    Predict       a booking form that uses Member B's saved pipeline (src/classification/predict.py)
+    Predict       one booking (a form) or a whole new dataset (CSV / Excel upload), with any of
+                  the three saved models (src/classification/live_predict.py)
 
 Nothing is trained here: every table and figure is read from outputs/classification/, and the
 prediction uses the saved artifacts, as the specification requires.
@@ -156,15 +157,26 @@ def form_fields(metadata):
     return numbers + choices
 
 
-def load_prediction_artifacts():
-    """(pipeline, metadata) saved by Member B's final-model step, or (None, reason)."""
+NO_MODEL_MESSAGE = ("No saved classification model yet, so predictions are not available. Save the "
+                    "models with `python -m src.classification.live_predict save`, then reload this "
+                    "page. All the other tabs work without it.")
+
+
+def load_prediction_artifacts(model_name=None):
+    """(pipeline, metadata) for the Predict tab, or (None, reason).
+    First choice: Member A's saved models (live_predict.py), the model named here or the
+    selected XGBoost. Otherwise Member B's final pipeline, if it has been saved."""
+    from src.classification.live_predict import SELECTED, load_model, saved_models
+    names = saved_models()
+    if names:
+        if model_name not in names:
+            model_name = SELECTED if SELECTED in names else names[0]
+        return load_model(model_name), None
     from src.classification.predict import load_artifacts
     try:
         return load_artifacts(), None
     except (FileNotFoundError, KeyError):
-        return None, ("The final classification model has not been saved yet, so predictions are not "
-                      "available. Once the saved pipeline is in artifacts/classification/, reload this page. "
-                      "All the other tabs work without it.")
+        return None, NO_MODEL_MESSAGE
 
 
 def _fmt(value):
@@ -296,7 +308,15 @@ def render_insights(st, root):
 
 
 def render_predict(st):
-    artifacts, reason = load_prediction_artifacts()
+    from src.classification.live_predict import MODELS, SELECTED, saved_models
+    names = saved_models()
+    choice = None
+    if names:
+        # pick one of the three saved models; the selected XGBoost is the default
+        index = names.index(SELECTED) if SELECTED in names else 0
+        choice = st.selectbox("Model", names, index=index,
+                              format_func=lambda n: MODELS[n] + (" (selected)" if n == SELECTED else ""))
+    artifacts, reason = load_prediction_artifacts(choice)
     if artifacts is None:
         st.info(reason)
         return
@@ -304,6 +324,7 @@ def render_predict(st):
     pipeline, metadata = artifacts
     st.markdown(f"Model: **{metadata['model']}**, decision cutoff **{metadata['threshold']:.3f}**. "
                 "Defaults are the training median (numbers) or most common value (categories).")
+    st.markdown("**One booking**")
     with st.form("booking"):
         record = {}
         columns = st.columns(3)
@@ -315,20 +336,51 @@ def render_predict(st):
             else:
                 record[field["name"]] = box.selectbox(field["name"], field["options"], index=field["index"])
         submitted = st.form_submit_button("Predict")
-    if not submitted:
+    if submitted:
+        try:
+            result = predict_booking(record, artifacts)
+        except ValueError as error:
+            st.error(f"Invalid booking: {error}")
+        else:
+            c1, c2 = st.columns(2)
+            c1.metric("Prediction", result["label"])
+            c2.metric(f"Cancellation probability (cutoff {result['threshold']:.1%})",
+                      f"{result['cancel_probability']:.1%}")
+            st.progress(min(max(result["cancel_probability"], 0.0), 1.0))   # a bar from 0% to 100%
+            for warning in result["warnings"]:
+                st.warning(warning)
+    if names:
+        render_predict_file(st)
+
+
+def render_predict_file(st):
+    """A whole new dataset (CSV or Excel): predictions from all saved models, and their
+    scores if the file has an IsCanceled column. Nothing is retrained."""
+    from src.classification.live_predict import predict_dataframe
+    st.markdown("**A new dataset** (CSV or Excel, with the same columns as the hotel data)")
+    upload = st.file_uploader("Bookings file", type=["csv", "xlsx", "xls"])
+    if upload is None:
         return
     try:
-        result = predict_booking(record, artifacts)
+        df = read_upload(upload)
+        predictions, table = predict_dataframe(df)
     except ValueError as error:
-        st.error(f"Invalid booking: {error}")
+        st.error(str(error))
         return
-    c1, c2 = st.columns(2)
-    c1.metric("Prediction", result["label"])
-    c2.metric(f"Cancellation probability (cutoff {result['threshold']:.1%})",
-              f"{result['cancel_probability']:.1%}")
-    st.progress(min(max(result["cancel_probability"], 0.0), 1.0))   # a bar from 0% to 100%
-    for warning in result["warnings"]:
-        st.warning(warning)
+    st.success(f"Predicted {len(df):,} bookings with every saved model.")
+    if table is not None:
+        st.markdown("Scores against the file's **IsCanceled** column (each model at its own cutoff):")
+        st.dataframe(table.round(3), hide_index=True)
+    st.dataframe(predictions.head(200), hide_index=True)
+    st.download_button("Download all predictions (CSV)", predictions.to_csv(index=False),
+                       file_name="predictions.csv", mime="text/csv")
+
+
+def read_upload(upload):
+    """The uploaded file -> a table. Excel by its name, CSV otherwise."""
+    if upload.name.lower().endswith((".xlsx", ".xls")):
+        return pd.read_excel(upload)
+    return pd.read_csv(upload)
 
 
 def render():
