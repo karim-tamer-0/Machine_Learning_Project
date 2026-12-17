@@ -1,0 +1,1737 @@
+{
+  "input": {
+    "file_name": "H2.csv",
+    "sha256": "6796f5b9b2b9e7281662b29730fc2880f8e614107d0d14d09be2ede1a6e605a4",
+    "raw_shape": [
+      79330,
+      31
+    ],
+    "final_rows": 49859
+  },
+  "cleaning": {
+    "missing_children_filled": 4,
+    "adults_le_zero_family_rows_removed": 219,
+    "final_rows": 49859,
+    "dedupe_key": [
+      "LeadTime",
+      "ADR",
+      "Adults",
+      "HasChildren",
+      "TotalNights",
+      "HasWeekendNight",
+      "ArrivalDateMonth",
+      "Meal",
+      "MarketSegment",
+      "ReservedRoomType",
+      "CustomerType",
+      "Country"
+    ]
+  },
+  "caps": {
+    "LeadTime": 335.0,
+    "ADR": 238.44199999999984,
+    "TotalNights": 14.0
+  },
+  "selected_transforms": {
+    "LeadTime": "sqrt",
+    "TotalNights": "yeo_johnson"
+  },
+  "transform_selection": {
+    "acceptable_abs_skew": 0.5,
+    "preference_order": [
+      "sqrt",
+      "yeo_johnson",
+      "log1p"
+    ],
+    "rule": "Compute capped skewness for sqrt, Yeo-Johnson and log1p. Accept |skew| <= 0.5; if multiple candidates are acceptable, prefer sqrt then Yeo-Johnson then log1p; otherwise choose the smallest |skew|. Chosen before any clustering score.",
+    "caps": {
+      "LeadTime": 335.0,
+      "ADR": 238.44199999999984,
+      "TotalNights": 14.0
+    },
+    "rows_above_cap": {
+      "LeadTime": 492,
+      "ADR": 499,
+      "TotalNights": 144
+    },
+    "selected": {
+      "LeadTime": "sqrt",
+      "TotalNights": "yeo_johnson"
+    },
+    "yeo_johnson_lambdas": {
+      "LeadTime": 0.26373506093048377,
+      "TotalNights": -0.12159654512752614
+    }
+  },
+  "numeric_scaler": {
+    "features": [
+      "LeadTime",
+      "ADR",
+      "Adults",
+      "TotalNights"
+    ],
+    "mean": [
+      7.4457260621588,
+      112.6943319761728,
+      1.9044104374335626,
+      1.2261237943492094
+    ],
+    "scale": [
+      4.557586733079247,
+      40.30850625354713,
+      0.5181558955533362,
+      0.35858099159716755
+    ],
+    "variance_of_scaled_full_population": {
+      "LeadTime": 0.9999999999999999,
+      "ADR": 1.0000000000000002,
+      "Adults": 1.0000000000000002,
+      "TotalNights": 1.0
+    }
+  },
+  "grouping": {
+    "meal_mapping": {
+      "FB": "HB"
+    },
+    "meal_levels": {
+      "BB": 0.7697908100844382,
+      "HB": 0.049178683888565757,
+      "SC": 0.18103050602699614
+    },
+    "market_segment_levels": {
+      "Aviation": 0.00417176437553902,
+      "Complementary": 0.007581379490162257,
+      "Corporate": 0.035740789025050644,
+      "Direct": 0.10529693736336469,
+      "Groups": 0.04091538137547885,
+      "Offline TA/TO": 0.12908401692773622,
+      "Online TA": 0.6772097314426683
+    },
+    "customer_type_levels": {
+      "Contract": 0.028520427605848494,
+      "Group": 0.005214705469423775,
+      "Transient": 0.8565354299123529,
+      "Transient-Party": 0.10972943701237489
+    },
+    "rare_room_threshold": 0.01,
+    "rare_room_levels": [
+      "C",
+      "G"
+    ],
+    "room_levels": {
+      "A": 0.7023205439338935,
+      "B": 0.014962193385346677,
+      "D": 0.2098116689063158,
+      "E": 0.028660823522332977,
+      "F": 0.034557452014681404,
+      "Other": 0.009687318237429552
+    },
+    "top_n_countries": 15,
+    "top_countries_frequency_order": [
+      "PRT",
+      "FRA",
+      "GBR",
+      "DEU",
+      "ESP",
+      "ITA",
+      "BEL",
+      "BRA",
+      "NLD",
+      "USA",
+      "CHE",
+      "IRL",
+      "AUT",
+      "CHN",
+      "SWE"
+    ],
+    "country_levels": {
+      "AUT": 0.014821797468862192,
+      "BEL": 0.032752361659880866,
+      "BRA": 0.030566196674622435,
+      "CHE": 0.02250345975651337,
+      "CHN": 0.013818969493973004,
+      "DEU": 0.08505986883010089,
+      "ESP": 0.07204316171603924,
+      "FRA": 0.1414589141378688,
+      "GBR": 0.08670450670891915,
+      "IRL": 0.020618143163721694,
+      "ITA": 0.04998094626847711,
+      "NLD": 0.027878617701919413,
+      "Other": 0.13361679937423535,
+      "PRT": 0.22988828496359734,
+      "SWE": 0.010990994604785495,
+      "USA": 0.027296977476483682
+    },
+    "missing_country_mapped_to_other": 3,
+    "is_prt_share": 0.22988828496359734
+  },
+  "month_stats": {
+    "var_sin": 0.49713474417471576,
+    "var_cos": 0.4738070350404935,
+    "var_sum": 0.9709417792152093,
+    "norm_weight_each": 0.7071067811865475,
+    "variance_matched_weight_each": 1.014853620716767
+  },
+  "samples": {
+    "size": 10000,
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "primary_seed": 42,
+    "reference_panel_seed": 42
+  },
+  "matrices": {
+    "norm_based": {
+      "main": {
+        "weighting": "norm_based",
+        "representation": "main",
+        "n_rows": 49859,
+        "n_features": 44,
+        "feature_columns": [
+          "LeadTime",
+          "ADR",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "CustomerType_Contract",
+          "CustomerType_Group",
+          "CustomerType_Transient",
+          "CustomerType_Transient-Party",
+          "Country_AUT",
+          "Country_BEL",
+          "Country_BRA",
+          "Country_CHE",
+          "Country_CHN",
+          "Country_DEU",
+          "Country_ESP",
+          "Country_FRA",
+          "Country_GBR",
+          "Country_IRL",
+          "Country_ITA",
+          "Country_NLD",
+          "Country_Other",
+          "Country_PRT",
+          "Country_SWE",
+          "Country_USA"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "ADR",
+            "type": "numeric_standardized",
+            "columns": [
+              "ADR"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 0.7071067811865475,
+            "block_variance": 0.48547088960760454
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 0.5773502691896258,
+            "block_variance": 0.12407717388271422,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 0.3779644730092272,
+            "block_variance": 0.07294435683269025,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 0.4082482904638631,
+            "block_variance": 0.07673192424981456,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "CustomerType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "CustomerType_Contract",
+              "CustomerType_Group",
+              "CustomerType_Transient",
+              "CustomerType_Transient-Party"
+            ],
+            "weight_per_column": 0.5,
+            "block_variance": 0.06336647500346371,
+            "d": 4,
+            "sum_p_sq": 0.7465340999861452
+          },
+          {
+            "name": "Country",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Country_AUT",
+              "Country_BEL",
+              "Country_BRA",
+              "Country_CHE",
+              "Country_CHN",
+              "Country_DEU",
+              "Country_ESP",
+              "Country_FRA",
+              "Country_GBR",
+              "Country_IRL",
+              "Country_ITA",
+              "Country_NLD",
+              "Country_Other",
+              "Country_PRT",
+              "Country_SWE",
+              "Country_USA"
+            ],
+            "weight_per_column": 0.25,
+            "block_variance": 0.05511586381854114,
+            "d": 16,
+            "sum_p_sq": 0.11814617890334174
+          }
+        ],
+        "sample_matrix_path": "matrices/norm_based/main.csv",
+        "full_matrix_artifact_path": "full_matrices/norm_based/main.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      },
+      "no_adr": {
+        "weighting": "norm_based",
+        "representation": "no_adr",
+        "n_rows": 49859,
+        "n_features": 43,
+        "feature_columns": [
+          "LeadTime",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "CustomerType_Contract",
+          "CustomerType_Group",
+          "CustomerType_Transient",
+          "CustomerType_Transient-Party",
+          "Country_AUT",
+          "Country_BEL",
+          "Country_BRA",
+          "Country_CHE",
+          "Country_CHN",
+          "Country_DEU",
+          "Country_ESP",
+          "Country_FRA",
+          "Country_GBR",
+          "Country_IRL",
+          "Country_ITA",
+          "Country_NLD",
+          "Country_Other",
+          "Country_PRT",
+          "Country_SWE",
+          "Country_USA"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 0.7071067811865475,
+            "block_variance": 0.48547088960760454
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 0.5773502691896258,
+            "block_variance": 0.12407717388271422,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 0.3779644730092272,
+            "block_variance": 0.07294435683269025,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 0.4082482904638631,
+            "block_variance": 0.07673192424981456,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "CustomerType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "CustomerType_Contract",
+              "CustomerType_Group",
+              "CustomerType_Transient",
+              "CustomerType_Transient-Party"
+            ],
+            "weight_per_column": 0.5,
+            "block_variance": 0.06336647500346371,
+            "d": 4,
+            "sum_p_sq": 0.7465340999861452
+          },
+          {
+            "name": "Country",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Country_AUT",
+              "Country_BEL",
+              "Country_BRA",
+              "Country_CHE",
+              "Country_CHN",
+              "Country_DEU",
+              "Country_ESP",
+              "Country_FRA",
+              "Country_GBR",
+              "Country_IRL",
+              "Country_ITA",
+              "Country_NLD",
+              "Country_Other",
+              "Country_PRT",
+              "Country_SWE",
+              "Country_USA"
+            ],
+            "weight_per_column": 0.25,
+            "block_variance": 0.05511586381854114,
+            "d": 16,
+            "sum_p_sq": 0.11814617890334174
+          }
+        ],
+        "sample_matrix_path": "matrices/norm_based/no_adr.csv",
+        "full_matrix_artifact_path": "full_matrices/norm_based/no_adr.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      },
+      "no_customer_type": {
+        "weighting": "norm_based",
+        "representation": "no_customer_type",
+        "n_rows": 49859,
+        "n_features": 40,
+        "feature_columns": [
+          "LeadTime",
+          "ADR",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "Country_AUT",
+          "Country_BEL",
+          "Country_BRA",
+          "Country_CHE",
+          "Country_CHN",
+          "Country_DEU",
+          "Country_ESP",
+          "Country_FRA",
+          "Country_GBR",
+          "Country_IRL",
+          "Country_ITA",
+          "Country_NLD",
+          "Country_Other",
+          "Country_PRT",
+          "Country_SWE",
+          "Country_USA"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "ADR",
+            "type": "numeric_standardized",
+            "columns": [
+              "ADR"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 0.7071067811865475,
+            "block_variance": 0.48547088960760454
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 0.5773502691896258,
+            "block_variance": 0.12407717388271422,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 0.3779644730092272,
+            "block_variance": 0.07294435683269025,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 0.4082482904638631,
+            "block_variance": 0.07673192424981456,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "Country",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Country_AUT",
+              "Country_BEL",
+              "Country_BRA",
+              "Country_CHE",
+              "Country_CHN",
+              "Country_DEU",
+              "Country_ESP",
+              "Country_FRA",
+              "Country_GBR",
+              "Country_IRL",
+              "Country_ITA",
+              "Country_NLD",
+              "Country_Other",
+              "Country_PRT",
+              "Country_SWE",
+              "Country_USA"
+            ],
+            "weight_per_column": 0.25,
+            "block_variance": 0.05511586381854114,
+            "d": 16,
+            "sum_p_sq": 0.11814617890334174
+          }
+        ],
+        "sample_matrix_path": "matrices/norm_based/no_customer_type.csv",
+        "full_matrix_artifact_path": "full_matrices/norm_based/no_customer_type.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      },
+      "is_prt": {
+        "weighting": "norm_based",
+        "representation": "is_prt",
+        "n_rows": 49859,
+        "n_features": 29,
+        "feature_columns": [
+          "LeadTime",
+          "ADR",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "IsPRT",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "CustomerType_Contract",
+          "CustomerType_Group",
+          "CustomerType_Transient",
+          "CustomerType_Transient-Party"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "ADR",
+            "type": "numeric_standardized",
+            "columns": [
+              "ADR"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "IsPRT",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "IsPRT"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.1770396614000932
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 0.7071067811865475,
+            "block_variance": 0.48547088960760454
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 0.5773502691896258,
+            "block_variance": 0.12407717388271422,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 0.3779644730092272,
+            "block_variance": 0.07294435683269025,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 0.4082482904638631,
+            "block_variance": 0.07673192424981456,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "CustomerType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "CustomerType_Contract",
+              "CustomerType_Group",
+              "CustomerType_Transient",
+              "CustomerType_Transient-Party"
+            ],
+            "weight_per_column": 0.5,
+            "block_variance": 0.06336647500346371,
+            "d": 4,
+            "sum_p_sq": 0.7465340999861452
+          }
+        ],
+        "sample_matrix_path": "matrices/norm_based/is_prt.csv",
+        "full_matrix_artifact_path": "full_matrices/norm_based/is_prt.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      }
+    },
+    "variance_matched": {
+      "main": {
+        "weighting": "variance_matched",
+        "representation": "main",
+        "n_rows": 49859,
+        "n_features": 44,
+        "feature_columns": [
+          "LeadTime",
+          "ADR",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "CustomerType_Contract",
+          "CustomerType_Group",
+          "CustomerType_Transient",
+          "CustomerType_Transient-Party",
+          "Country_AUT",
+          "Country_BEL",
+          "Country_BRA",
+          "Country_CHE",
+          "Country_CHN",
+          "Country_DEU",
+          "Country_ESP",
+          "Country_FRA",
+          "Country_GBR",
+          "Country_IRL",
+          "Country_ITA",
+          "Country_NLD",
+          "Country_Other",
+          "Country_PRT",
+          "Country_SWE",
+          "Country_USA"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "ADR",
+            "type": "numeric_standardized",
+            "columns": [
+              "ADR"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 1.014853620716767,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 1.6390546195653062,
+            "block_variance": 1.0,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 1.3994427298876422,
+            "block_variance": 1.0,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 1.473792459309492,
+            "block_variance": 1.0,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "CustomerType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "CustomerType_Contract",
+              "CustomerType_Group",
+              "CustomerType_Transient",
+              "CustomerType_Transient-Party"
+            ],
+            "weight_per_column": 1.986278904092635,
+            "block_variance": 1.0,
+            "d": 4,
+            "sum_p_sq": 0.7465340999861452
+          },
+          {
+            "name": "Country",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Country_AUT",
+              "Country_BEL",
+              "Country_BRA",
+              "Country_CHE",
+              "Country_CHN",
+              "Country_DEU",
+              "Country_ESP",
+              "Country_FRA",
+              "Country_GBR",
+              "Country_IRL",
+              "Country_ITA",
+              "Country_NLD",
+              "Country_Other",
+              "Country_PRT",
+              "Country_SWE",
+              "Country_USA"
+            ],
+            "weight_per_column": 1.064882523191344,
+            "block_variance": 1.0,
+            "d": 16,
+            "sum_p_sq": 0.11814617890334174
+          }
+        ],
+        "sample_matrix_path": "matrices/variance_matched/main.csv",
+        "full_matrix_artifact_path": "full_matrices/variance_matched/main.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      },
+      "no_adr": {
+        "weighting": "variance_matched",
+        "representation": "no_adr",
+        "n_rows": 49859,
+        "n_features": 43,
+        "feature_columns": [
+          "LeadTime",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "CustomerType_Contract",
+          "CustomerType_Group",
+          "CustomerType_Transient",
+          "CustomerType_Transient-Party",
+          "Country_AUT",
+          "Country_BEL",
+          "Country_BRA",
+          "Country_CHE",
+          "Country_CHN",
+          "Country_DEU",
+          "Country_ESP",
+          "Country_FRA",
+          "Country_GBR",
+          "Country_IRL",
+          "Country_ITA",
+          "Country_NLD",
+          "Country_Other",
+          "Country_PRT",
+          "Country_SWE",
+          "Country_USA"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 1.014853620716767,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 1.6390546195653062,
+            "block_variance": 1.0,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 1.3994427298876422,
+            "block_variance": 1.0,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 1.473792459309492,
+            "block_variance": 1.0,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "CustomerType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "CustomerType_Contract",
+              "CustomerType_Group",
+              "CustomerType_Transient",
+              "CustomerType_Transient-Party"
+            ],
+            "weight_per_column": 1.986278904092635,
+            "block_variance": 1.0,
+            "d": 4,
+            "sum_p_sq": 0.7465340999861452
+          },
+          {
+            "name": "Country",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Country_AUT",
+              "Country_BEL",
+              "Country_BRA",
+              "Country_CHE",
+              "Country_CHN",
+              "Country_DEU",
+              "Country_ESP",
+              "Country_FRA",
+              "Country_GBR",
+              "Country_IRL",
+              "Country_ITA",
+              "Country_NLD",
+              "Country_Other",
+              "Country_PRT",
+              "Country_SWE",
+              "Country_USA"
+            ],
+            "weight_per_column": 1.064882523191344,
+            "block_variance": 1.0,
+            "d": 16,
+            "sum_p_sq": 0.11814617890334174
+          }
+        ],
+        "sample_matrix_path": "matrices/variance_matched/no_adr.csv",
+        "full_matrix_artifact_path": "full_matrices/variance_matched/no_adr.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      },
+      "no_customer_type": {
+        "weighting": "variance_matched",
+        "representation": "no_customer_type",
+        "n_rows": 49859,
+        "n_features": 40,
+        "feature_columns": [
+          "LeadTime",
+          "ADR",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "Country_AUT",
+          "Country_BEL",
+          "Country_BRA",
+          "Country_CHE",
+          "Country_CHN",
+          "Country_DEU",
+          "Country_ESP",
+          "Country_FRA",
+          "Country_GBR",
+          "Country_IRL",
+          "Country_ITA",
+          "Country_NLD",
+          "Country_Other",
+          "Country_PRT",
+          "Country_SWE",
+          "Country_USA"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "ADR",
+            "type": "numeric_standardized",
+            "columns": [
+              "ADR"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 1.014853620716767,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 1.6390546195653062,
+            "block_variance": 1.0,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 1.3994427298876422,
+            "block_variance": 1.0,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 1.473792459309492,
+            "block_variance": 1.0,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "Country",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Country_AUT",
+              "Country_BEL",
+              "Country_BRA",
+              "Country_CHE",
+              "Country_CHN",
+              "Country_DEU",
+              "Country_ESP",
+              "Country_FRA",
+              "Country_GBR",
+              "Country_IRL",
+              "Country_ITA",
+              "Country_NLD",
+              "Country_Other",
+              "Country_PRT",
+              "Country_SWE",
+              "Country_USA"
+            ],
+            "weight_per_column": 1.064882523191344,
+            "block_variance": 1.0,
+            "d": 16,
+            "sum_p_sq": 0.11814617890334174
+          }
+        ],
+        "sample_matrix_path": "matrices/variance_matched/no_customer_type.csv",
+        "full_matrix_artifact_path": "full_matrices/variance_matched/no_customer_type.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      },
+      "is_prt": {
+        "weighting": "variance_matched",
+        "representation": "is_prt",
+        "n_rows": 49859,
+        "n_features": 29,
+        "feature_columns": [
+          "LeadTime",
+          "ADR",
+          "Adults",
+          "TotalNights",
+          "HasChildren",
+          "HasWeekendNight",
+          "IsPRT",
+          "month_sin",
+          "month_cos",
+          "Meal_BB",
+          "Meal_HB",
+          "Meal_SC",
+          "MarketSegment_Aviation",
+          "MarketSegment_Complementary",
+          "MarketSegment_Corporate",
+          "MarketSegment_Direct",
+          "MarketSegment_Groups",
+          "MarketSegment_Offline TA/TO",
+          "MarketSegment_Online TA",
+          "ReservedRoomType_A",
+          "ReservedRoomType_B",
+          "ReservedRoomType_D",
+          "ReservedRoomType_E",
+          "ReservedRoomType_F",
+          "ReservedRoomType_Other",
+          "CustomerType_Contract",
+          "CustomerType_Group",
+          "CustomerType_Transient",
+          "CustomerType_Transient-Party"
+        ],
+        "blocks": [
+          {
+            "name": "LeadTime",
+            "type": "numeric_standardized",
+            "columns": [
+              "LeadTime"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.9999999999999999
+          },
+          {
+            "name": "ADR",
+            "type": "numeric_standardized",
+            "columns": [
+              "ADR"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Adults",
+            "type": "numeric_standardized",
+            "columns": [
+              "Adults"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "TotalNights",
+            "type": "numeric_standardized",
+            "columns": [
+              "TotalNights"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 1.0
+          },
+          {
+            "name": "HasChildren",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasChildren"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.08895696908423413
+          },
+          {
+            "name": "HasWeekendNight",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "HasWeekendNight"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.2443807898409096
+          },
+          {
+            "name": "IsPRT",
+            "type": "binary_flag_unscaled",
+            "columns": [
+              "IsPRT"
+            ],
+            "weight_per_column": 1.0,
+            "block_variance": 0.1770396614000932
+          },
+          {
+            "name": "month_pair",
+            "type": "cyclic_pair",
+            "columns": [
+              "month_sin",
+              "month_cos"
+            ],
+            "weight_per_column": 1.014853620716767,
+            "block_variance": 1.0000000000000002
+          },
+          {
+            "name": "Meal",
+            "type": "categorical_one_hot",
+            "columns": [
+              "Meal_BB",
+              "Meal_HB",
+              "Meal_SC"
+            ],
+            "weight_per_column": 1.6390546195653062,
+            "block_variance": 1.0,
+            "d": 3,
+            "sum_p_sq": 0.6277684783518573
+          },
+          {
+            "name": "MarketSegment",
+            "type": "categorical_one_hot",
+            "columns": [
+              "MarketSegment_Aviation",
+              "MarketSegment_Complementary",
+              "MarketSegment_Corporate",
+              "MarketSegment_Direct",
+              "MarketSegment_Groups",
+              "MarketSegment_Offline TA/TO",
+              "MarketSegment_Online TA"
+            ],
+            "weight_per_column": 1.3994427298876422,
+            "block_variance": 1.0,
+            "d": 7,
+            "sum_p_sq": 0.4893895021711682
+          },
+          {
+            "name": "ReservedRoomType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "ReservedRoomType_A",
+              "ReservedRoomType_B",
+              "ReservedRoomType_D",
+              "ReservedRoomType_E",
+              "ReservedRoomType_F",
+              "ReservedRoomType_Other"
+            ],
+            "weight_per_column": 1.473792459309492,
+            "block_variance": 1.0,
+            "d": 6,
+            "sum_p_sq": 0.5396084545011126
+          },
+          {
+            "name": "CustomerType",
+            "type": "categorical_one_hot",
+            "columns": [
+              "CustomerType_Contract",
+              "CustomerType_Group",
+              "CustomerType_Transient",
+              "CustomerType_Transient-Party"
+            ],
+            "weight_per_column": 1.986278904092635,
+            "block_variance": 1.0,
+            "d": 4,
+            "sum_p_sq": 0.7465340999861452
+          }
+        ],
+        "sample_matrix_path": "matrices/variance_matched/is_prt.csv",
+        "full_matrix_artifact_path": "full_matrices/variance_matched/is_prt.csv.gz",
+        "sample_rows": 10000,
+        "full_rows": 49859
+      }
+    }
+  }
+}

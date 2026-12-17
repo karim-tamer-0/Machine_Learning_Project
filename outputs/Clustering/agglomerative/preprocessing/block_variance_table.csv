@@ -1,0 +1,14 @@
+block,block_type,d,sum_p_sq,norm_weight_per_column,norm_variance,variance_matched_weight_per_column,variance_matched_variance,notes
+LeadTime,numeric_standardized,1,,1.0,0.9999999999999999,1.0,0.9999999999999999,Standardized numeric feature; variance 1 by construction.
+ADR,numeric_standardized,1,,1.0,1.0000000000000002,1.0,1.0000000000000002,Standardized numeric feature; variance 1 by construction.
+Adults,numeric_standardized,1,,1.0,1.0000000000000002,1.0,1.0000000000000002,Standardized numeric feature; variance 1 by construction.
+TotalNights,numeric_standardized,1,,1.0,1.0,1.0,1.0,Standardized numeric feature; variance 1 by construction.
+Meal,categorical_one_hot,3,0.6277684783518573,0.5773502691896258,0.12407717388271429,1.6390546195653062,1.0000000000000004,All d levels encoded; block variance = sum of weighted column variances.
+MarketSegment,categorical_one_hot,7,0.4893895021711682,0.3779644730092272,0.07294435683269022,1.3994427298876422,0.9999999999999999,All d levels encoded; block variance = sum of weighted column variances.
+ReservedRoomType,categorical_one_hot,6,0.5396084545011126,0.4082482904638631,0.07673192424981456,1.473792459309492,0.9999999999999999,All d levels encoded; block variance = sum of weighted column variances.
+CustomerType,categorical_one_hot,4,0.7465340999861452,0.5,0.06336647500346371,1.986278904092635,1.0000000000000002,All d levels encoded; block variance = sum of weighted column variances.
+Country (top 15 + Other),categorical_one_hot,16,0.11814617890334174,0.25,0.05511586381854114,1.064882523191344,1.0000000000000002,All d levels encoded; block variance = sum of weighted column variances.
+month_pair,cyclic_pair,2,,0.7071067811865475,0.48547088960760454,1.014853620716767,1.0000000000000002,"Var(sin)=0.497135, Var(cos)=0.473807, sum=0.970942."
+HasChildren,binary_flag_unscaled,1,,1.0,0.08895696908423413,1.0,0.08895696908423413,Unscaled 0/1 flag in both weightings; p=0.098698.
+HasWeekendNight,binary_flag_unscaled,1,,1.0,0.2443807898409096,1.0,0.2443807898409096,Unscaled 0/1 flag in both weightings; p=0.574961.
+IsPRT,binary_flag_unscaled,1,,1.0,0.1770396614000932,1.0,0.1770396614000932,Unscaled 0/1 flag in both weightings; p=0.229888.

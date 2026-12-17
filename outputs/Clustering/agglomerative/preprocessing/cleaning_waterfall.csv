@@ -1,0 +1,10 @@
+step_order,step,rows_before,rows_removed,rows_remaining,notes
+0,Load source H2,79330,0,79330,Whitespace-stripped source table.
+1,Remove full-row duplicates,79330,25902,53428,Exact duplicates across all 31 source columns after whitespace stripping.
+2,Fill missing Children with 0,53428,0,53428,Filled 4 missing Children values; no rows removed.
+3,Remove zero-night rows,53428,288,53140,TotalNights == 0.
+4,Remove zero-guest rows,53140,97,53043,Adults + Children + Babies == 0.
+5,Remove Adults <= 0,53043,219,52824,219 of the removed rows had Children + Babies > 0.
+6,Remove MarketSegment Undefined,52824,2,52822,Removed the two undefined market-segment records.
+7,Remove ADR == 5400 error,52822,1,52821,Removed the ADR = 5400 data-entry error.
+8,Feature-key deduplication,52821,2962,49859,"Duplicates on final raw/engineered clustering key, before capping/encoding."

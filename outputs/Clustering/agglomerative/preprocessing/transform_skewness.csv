@@ -1,0 +1,9 @@
+feature,cap_value,cap_basis,rows_above_cap,candidate,preference_rank,selectable,skewness,abs_skewness,acceptable,yeo_johnson_lambda,note,selected
+LeadTime,335.0,0.99 quantile,492,capped_identity,,False,1.2699287396983994,1.2699287396983994,False,,Reference only; not a transform candidate.,False
+LeadTime,335.0,0.99 quantile,492,sqrt,0.0,True,0.3002859108666232,0.3002859108666232,True,,,True
+LeadTime,335.0,0.99 quantile,492,yeo_johnson,1.0,True,-0.13059438800086637,0.13059438800086637,True,0.26373506093048377,,False
+LeadTime,335.0,0.99 quantile,492,log1p,2.0,True,-0.7938952979175776,0.7938952979175776,False,,,False
+TotalNights,14.0,fixed long-stay cap at 14 nights,144,capped_identity,,False,1.7323020323549707,1.7323020323549707,False,,Reference only; not a transform candidate.,False
+TotalNights,14.0,fixed long-stay cap at 14 nights,144,sqrt,0.0,True,0.5747596467979201,0.5747596467979201,False,,,False
+TotalNights,14.0,fixed long-stay cap at 14 nights,144,yeo_johnson,1.0,True,0.006386620527309355,0.006386620527309355,True,-0.12159654512752614,,True
+TotalNights,14.0,fixed long-stay cap at 14 nights,144,log1p,2.0,True,0.1360531942604713,0.1360531942604713,True,,,False
