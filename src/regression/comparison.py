@@ -52,6 +52,15 @@ from src.regression.xgboost_regressor import build_model as build_xgb_model
 
 ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
 
+# =====================================================================
+# SECTION 1: MODEL FAMILIES, SELECTION CRITERION & TABLE COLLECTION
+# =====================================================================
+# [ML CONCEPT] Compares 8 configurations spanning 3 distinct regression paradigms:
+# 1. Linear family (OLS, Ridge L2, Lasso L1, ElasticNet L1+L2): additive global linear fit.
+# 2. Bagging ensemble (Random Forest baseline & RandomizedSearchCV tuned): averages parallel
+#    decorrelated deep trees to reduce variance.
+# 3. Gradient boosting (XGBoost baseline & Optuna-TPE tuned): builds sequential shallow
+#    regularized trees on pseudo-residuals to reduce both bias and variance.
 FAMILIES = {
     "linear_regression": "Linear",
     "ridge": "Linear (L2)",
@@ -70,6 +79,7 @@ CRITERION = (
 
 
 def _format_params(params_json):
+    """Format stored hyperparameter JSON into a compact, readable string for tables."""
     if not params_json or params_json == "{}":
         return "library defaults"
     params = json.loads(params_json) if isinstance(params_json, str) else params_json
@@ -78,6 +88,7 @@ def _format_params(params_json):
     parts = []
     for key in sorted(params):
         val = params[key]
+        # Strip sklearn Pipeline step prefix (e.g. "model__alpha" -> "alpha") for display.
         clean_key = key.removeprefix("model__")
         if isinstance(val, float):
             parts.append(f"{clean_key}={val:.4g}")
@@ -105,7 +116,8 @@ def collect_comparison_rows(output_dir=None, n_features=57):
 
     rows = []
 
-    # 1. Linear family: OLS baseline (recorded identically in ridge/lasso/elasticnet tables) + tuned variants
+    # 1. Linear family: ridge/lasso/elasticnet CSVs each hold the identical OLS baseline in
+    # row 0 (iloc[0]) and their tuned model in row 1 (iloc[1]); read OLS once to avoid duplicates.
     ridge_df = pd.read_csv(output_dir / "ridge_baseline_vs_tuned.csv")
     ols_row = ridge_df.iloc[0].to_dict()
     ols_row["model"] = "linear_regression"
@@ -150,8 +162,19 @@ def collect_comparison_rows(output_dir=None, n_features=57):
     return table
 
 
+# =====================================================================
+# SECTION 2: MODEL SELECTION VIA 1-SD CV TIE-BREAK RULE
+# =====================================================================
 def select_model(table):
     """Apply the CV + validation selection criterion without touching the test split."""
+    # [ML CONCEPT] 1-Standard-Deviation (1-SD) CV Selection Rule:
+    # 1. Rank all models ascending by 5-fold training cv_RMSE_mean.
+    # 2. Compute threshold = best_mean + best_std. Any model inside [best_mean, threshold]
+    #    is statistically tied within 1 CV fold standard deviation (avoids chasing CV noise).
+    # 3. Break ties using held-out val_RMSE (lower wins), then fit_time_s (faster wins).
+    # (In Milestone 2: Optuna-tuned XGBoost is 15.84 +/- 0.68 -> threshold=16.52; tuned RF
+    # is 2nd at 16.54, so Optuna-tuned XGBoost wins outright without a tie.)
+    # [LEAKAGE CONTROL] test_regression.csv is never read or referenced during selection.
     ranked = table.sort_values("cv_RMSE_mean", ascending=True).reset_index(drop=True)
     best = ranked.iloc[0]
     threshold = float(best["cv_RMSE_mean"] + best["cv_RMSE_std"])
@@ -166,9 +189,13 @@ def select_model(table):
     return ranked.loc[winner_idx], ranked
 
 
+# =====================================================================
+# SECTION 3: MODEL RECONSTRUCTION & LOCKED TEST-SPLIT LOADER
+# =====================================================================
 def instantiate_configuration(model_name, config_label, raw_params):
     """Construct an unfitted estimator/pipeline for the given model and configuration."""
     params = json.loads(raw_params) if isinstance(raw_params, str) and raw_params else (raw_params or {})
+    # Strip Pipeline prefix "model__" (used by Ridge/Lasso/ElasticNet GridSearchCV).
     clean_params = {k.removeprefix("model__"): v for k, v in params.items()}
     if model_name == "linear_regression":
         return build_ols_pipeline()
@@ -195,10 +222,15 @@ def load_test_split(data_dir=None):
     return test.drop(columns="ADR"), test["ADR"]
 
 
+# =====================================================================
+# SECTION 4: COMPARISON & FINAL TEST DIAGNOSTIC PLOTS
+# =====================================================================
 def plot_comparison(ranked, selected_row, out_dir):
     """Save a two-panel baseline-vs-tuned comparison figure (CV RMSE and Validation R2)."""
     fig, axes = plt.subplots(1, 2, figsize=(12.5, 4.8))
 
+    # Sort worst-to-best so the best model sits at the top of horizontal bar charts.
+    # Colors: blue = selected winner, orange = tuned candidate, grey = untuned baseline.
     ordered = ranked.sort_values("cv_RMSE_mean", ascending=False).reset_index(drop=True)
     y_pos = np.arange(len(ordered))
     labels = [f"{r['model']} ({r['config']})" for _, r in ordered.iterrows()]
@@ -207,6 +239,7 @@ def plot_comparison(ranked, selected_row, out_dir):
         for _, r in ordered.iterrows()
     ]
 
+    # Left panel: 5-fold CV RMSE with +/- 1 SD error bars (visualizes the 1-SD tie band).
     axes[0].barh(
         y_pos,
         ordered["cv_RMSE_mean"],
@@ -221,6 +254,7 @@ def plot_comparison(ranked, selected_row, out_dir):
     axes[0].set_title("Cross-Validation RMSE (± 1 SD)")
     axes[0].grid(axis="x", alpha=0.3)
 
+    # Right panel: held-out Validation R2 showing linear (~0.616) vs tree ensembles (~0.82-0.845).
     axes[1].barh(y_pos, ordered["val_R2"], color=colors, alpha=0.9, height=0.62)
     for idx, (_, r) in enumerate(ordered.iterrows()):
         axes[1].text(
@@ -252,6 +286,7 @@ def plot_test_diagnostics(y_test, test_pred, model_label, out_dir):
     residuals = y_test.to_numpy() - test_pred
     fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.4))
 
+    # Left: Actual vs Predicted around the y=x dashed diagonal (perfect predictions).
     axes[0].scatter(y_test, test_pred, s=8, alpha=0.3, color="#1f6feb")
     lims = [min(float(y_test.min()), float(test_pred.min())), max(float(y_test.max()), float(test_pred.max()))]
     axes[0].plot(lims, lims, "k--", linewidth=1)
@@ -260,6 +295,7 @@ def plot_test_diagnostics(y_test, test_pred, model_label, out_dir):
     axes[0].set_title(f"Final Test Set: Actual vs Predicted ({model_label})")
     axes[0].grid(alpha=0.3)
 
+    # Right: Residual (Actual - Predicted) vs Predicted ADR centered around y=0.
     axes[1].scatter(test_pred, residuals, s=8, alpha=0.3, color="#d6702a")
     axes[1].axhline(0, color="black", linewidth=1)
     axes[1].set_xlabel("Predicted Test ADR ($)")
@@ -274,6 +310,9 @@ def plot_test_diagnostics(y_test, test_pred, model_label, out_dir):
     return path
 
 
+# =====================================================================
+# SECTION 5: ORCHESTRATION, DEPLOYMENT BUNDLE & ONE-TIME TEST EVAL
+# =====================================================================
 def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_test=True):
     """Compare all regression models on CV/validation, select the winner, and evaluate once on test."""
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
@@ -283,6 +322,7 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
     comp_dir.mkdir(parents=True, exist_ok=True)
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
+    # Step 1: Load train/val only and rank all 8 candidates using the 1-SD CV rule.
     X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
     feature_rep = f"Milestone 2 B+D features ({X_train.shape[1]})"
     raw_table = collect_comparison_rows(output_dir, n_features=X_train.shape[1])
@@ -321,7 +361,7 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
     selected_config = str(selected["config"])
     raw_params = selected["raw_params"]
 
-    # Reuse existing tuned artifact if present and trained on same feature columns, else fit on X_train
+    # Step 2: Reuse saved tuned artifact if its feature count matches X_train (57), else fit.
     candidate_artifact = artifact_dir / f"regression_{selected_model_name}_{selected_config}.joblib"
     fitted_model = None
     if candidate_artifact.exists():
@@ -337,6 +377,7 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
 
     val_metrics = regression_metrics(y_val, fitted_model.predict(X_val))
 
+    # Step 3: Save self-contained deployment bundle consumed by regression_inference.py.
     deployed_artifact_path = artifact_dir / "regression_selected_model.joblib"
     joblib.dump(
         {
@@ -349,6 +390,9 @@ def run_comparison(data_dir=None, output_dir=None, artifact_dir=None, evaluate_t
         deployed_artifact_path,
     )
 
+    # Step 4: [LEAKAGE CONTROL] Unlock test_regression.csv (7,571 rows) ONCE after selection
+    # is frozen, giving an unbiased final out-of-sample generalization estimate (Test MAE
+    # $10.10, RMSE $15.51, R2 0.8456 — closely matching Val R2 0.8447, confirming no overfit).
     test_metrics = None
     if evaluate_test:
         X_test, y_test = load_test_split(data_dir)
