@@ -35,6 +35,7 @@ def _split_cleaned(data_dir):
     cleaned = pd.read_csv(data_dir / "regression_cleaned.csv")
     features = add_engineered_features(cleaned.drop(columns=["ADR"]), ALL_FEATURE_GROUPS)
     target = cleaned["ADR"]
+    # Same seeded two-stage split as Regression_M2.py, rebuilt in memory only.
     X_temp, _, y_temp, _ = train_test_split(features, target, test_size=0.15, random_state=42)
     X_train, X_val, y_train, y_val = train_test_split(
         X_temp, y_temp, test_size=0.1765, random_state=42
@@ -45,6 +46,7 @@ def _transform_variant(train, val, groups):
     train_selected = select_feature_groups(train, groups)
     val_selected = select_feature_groups(val, groups)
     numerical_cols = [col for col in train_selected.columns if col not in CATEGORICAL_COLS]
+    # Encoders and scalers are fitted on the training variant only.
     encoder = OneHotEncoder(drop="first", sparse_output=False, handle_unknown="ignore")
     encoder.fit(train_selected[list(CATEGORICAL_COLS)])
     scaler = StandardScaler()
@@ -71,11 +73,13 @@ def run_feature_group_ablation(data_dir=None, output_dir=None):
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     X_train, X_val, y_train, y_val = _split_cleaned(data_dir)
+    # Each variant uses identical shuffled folds for paired CV comparisons.
     cv = KFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     rows = []
     fold_rows = []
     for name, groups in VARIANTS:
         train_variant, val_variant = _transform_variant(X_train, X_val, groups)
+        # CV stays on train; validation is scored after fitting the variant.
         started = time.perf_counter()
         cv_result = cross_validate(
             build_model(),
@@ -115,6 +119,7 @@ def run_feature_group_ablation(data_dir=None, output_dir=None):
         row.update({f"val_{metric}": value for metric, value in val_metrics.items()})
         row["total_time_s"] = time.perf_counter() - started
         rows.append(row)
+    # Persist full variant metrics and per-fold CV RMSE tables.
     table = pd.DataFrame(rows)
     path = output_dir / "xgboost_feature_group_ablation.csv"
     table.to_csv(path, index=False)

@@ -26,6 +26,7 @@ def _build_repeated_splits(X_train):
     """Build identical 5x3 fold assignments for all variants and models."""
     splits = []
     split_metadata = []
+    # Build the same fold order for every model and variant from each seed.
     for seed in SPLIT_SEEDS:
         kfold = KFold(n_splits=N_SPLITS, shuffle=True, random_state=seed)
         for fold_index, (train_index, validation_index) in enumerate(kfold.split(X_train), start=1):
@@ -35,6 +36,7 @@ def _build_repeated_splits(X_train):
 def _fold_metrics(cv_result, fold_index):
     """Return one fold's non-negative CV metrics."""
     metrics = {}
+    # sklearn stores error scores negated, so flip MAE/MSE/RMSE back to positive.
     for metric in SCORING:
         value = float(cv_result[f"test_{metric}"][fold_index])
         if metric != "R2":
@@ -46,6 +48,7 @@ def _paired_summary(folds, model_name, variant_name, reference_name, reference_c
     model_folds = folds[folds["model"] == model_name]
     variant = model_folds[model_folds["feature_set"] == variant_name].set_index(["repeat_seed", "fold"])
     reference = model_folds[model_folds["feature_set"] == reference_name].set_index(["repeat_seed", "fold"])
+    # Positive delta means the candidate variant has lower CV RMSE than the reference.
     deltas = reference["cv_RMSE"] - variant["cv_RMSE"]
     summary = {
         f"{reference_column}_mean": float(deltas.mean()),
@@ -65,10 +68,12 @@ def run_feature_set_confirmation(data_dir=None, output_dir=None):
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
+    # Rebuild the fixed train/validation split from cleaned data; test is not read.
     X_train_raw, X_validation_raw, y_train, y_validation = _split_cleaned(data_dir)
     splits, split_metadata = _build_repeated_splits(X_train_raw)
     rows = []
     fold_rows = []
+    # Evaluate every model/variant on the same 5x3 repeated KFold splits.
     for model_name, model_builder in MODEL_BUILDERS.items():
         for variant_name, groups in VARIANTS:
             print(f"START {model_name} {variant_name}", flush=True)
@@ -96,6 +101,7 @@ def run_feature_set_confirmation(data_dir=None, output_dir=None):
                 fold_row.update({f"cv_{metric}": value for metric, value in metrics.items()})
                 fold_row["fit_time_s"] = float(cv_result["fit_time"][fold_index])
                 fold_rows.append(fold_row)
+            # Score validation once after CV; rows are saved after all variants finish.
             model = model_builder()
             model.fit(train_variant, y_train)
             validation_metrics = regression_metrics(y_validation, model.predict(validation_variant))
@@ -141,6 +147,7 @@ def run_feature_set_confirmation(data_dir=None, output_dir=None):
     table["val_rmse_minus_baseline"] = table["val_RMSE"] - table["val_RMSE"].where(
         table["feature_set"] == BASELINE_VARIANT
     ).groupby(table["model"]).transform("first")
+    # Save confirmation tables and derive the pre-registered switch conditions.
     main_path = output_dir / "feature_set_confirmation.csv"
     folds_path = output_dir / "feature_set_confirmation_folds.csv"
     table.to_csv(main_path, index=False)

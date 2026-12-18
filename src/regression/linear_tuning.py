@@ -78,6 +78,7 @@ def describe_search_space(model_name):
 
 
 def _plain(value):
+    """Convert numpy scalar values to plain Python numbers for JSON output."""
     return value.item() if hasattr(value, "item") else value
 
 
@@ -93,6 +94,7 @@ def run_tuning(model_name="ridge", data_dir=None, output_dir=None, artifact_dir=
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
+    # Shared shuffled folds pair the search with the baseline CV comparison.
     cv = KFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     search = GridSearchCV(
         build_pipeline(model_name),
@@ -138,10 +140,12 @@ def run_tuning(model_name="ridge", data_dir=None, output_dir=None, artifact_dir=
         best_cv[f"cv_{metric}_mean"] = float(sign * search.cv_results_[f"mean_test_{metric}"][best_index])
         best_cv[f"cv_{metric}_std"] = float(search.cv_results_[f"std_test_{metric}"][best_index])
 
+    # Fit the untuned OLS baseline once on train for the validation comparison.
     started = time.perf_counter()
     baseline = build_ols_pipeline().fit(X_train, y_train)
     baseline_fit = time.perf_counter() - started
     tuned_params = {k.split("__", 1)[1]: v for k, v in best_params.items()}
+    # Refit the best pipeline on the full training split before scoring validation.
     started = time.perf_counter()
     tuned = build_pipeline(model_name, **tuned_params).fit(X_train, y_train)
     tuned_fit = time.perf_counter() - started
@@ -172,8 +176,10 @@ def run_tuning(model_name="ridge", data_dir=None, output_dir=None, artifact_dir=
     comparison = pd.DataFrame(rows)
     comparison.to_csv(output_dir / f"{model_name}_baseline_vs_tuned.csv", index=False)
 
+    # Save the tuned pipeline for comparison.py and saved-artifact inference.
     joblib.dump(tuned, artifact_dir / f"regression_{model_name}_tuned.joblib")
 
+    # Coefficients correspond only to features retained by VarianceThreshold.
     coefs = tuned.named_steps["model"].coef_
     kept = X_train.columns[tuned.named_steps["variance"].get_support()]
     pd.DataFrame({"feature": kept, "coefficient": coefs}).assign(

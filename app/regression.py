@@ -11,4 +11,5 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.app.regression_page import render  # noqa: E402
 
+# Delegate page construction to the testable src module.
 render()

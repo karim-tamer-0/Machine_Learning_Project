@@ -24,19 +24,23 @@ VARIANCE_TARGETS = (0.80, 0.85, 0.90, 0.95, 0.99)
 COMPONENT_COUNTS = (2, 3)
 
 def new_pca(n_components=None):
+    """Return an unfitted PCA transformer using the project seed."""
     return PCA(n_components=n_components, svd_solver="full",
                random_state=RANDOM_STATE)
 
 def build_pca_pipeline(n_components):
+    """Return a PCA-then-OLS pipeline with the requested component count."""
     return Pipeline([
         ("pca", new_pca(n_components)),
         ("model", LinearRegression()),
     ])
 
 def build_baseline_pipeline():
+    """Return the no-PCA Linear Regression baseline pipeline."""
     return Pipeline([("model", LinearRegression())])
 
 def explained_variance_table(X_train):
+    """Return eigenvalues and explained-variance ratios per component on train."""
     pca = new_pca().fit(X_train)
     ratios = pca.explained_variance_ratio_
     return pd.DataFrame({
@@ -47,12 +51,15 @@ def explained_variance_table(X_train):
     })
 
 def minimum_components_for(explained, threshold):
+    """Return the smallest component count whose cumulative variance reaches threshold."""
     cumulative = explained["cumulative_variance_ratio"].to_numpy()
     indices = np.flatnonzero(cumulative >= threshold)
     return int(indices[0] + 1) if indices.size else int(len(cumulative))
 
 def evaluate(name, pipeline, X_train, y_train, X_val, y_val, cv):
+    """Cross-validate one representation on train, then score validation once."""
     started = time.perf_counter()
+    # CV sees only the training split; validation is scored after refitting on train.
     result = cross_validate(pipeline, X_train, y_train, cv=cv,
                             scoring=SCORING, n_jobs=1)
     fit_time = time.perf_counter() - started
@@ -72,6 +79,7 @@ def evaluate(name, pipeline, X_train, y_train, X_val, y_val, cv):
     }
 
 def save_variance_plot(explained, path):
+    """Save scree and cumulative explained-variance plots for every component."""
     components = explained["component"]
     ratios = explained["explained_variance_ratio"] * 100.0
     cumulative = explained["cumulative_variance_ratio"] * 100.0
@@ -95,6 +103,7 @@ def save_variance_plot(explained, path):
     plt.close(figure)
 
 def save_projection_plot(pca, X_val, y_val, explained, path):
+    """Save the validation PC1-PC2 scatter coloured by ADR."""
     projections = pca.transform(X_val)
     labels = [f"PC{i + 1} ({explained.iloc[i]['explained_variance_ratio']:.1%} var)"
               for i in range(2)]
@@ -111,6 +120,7 @@ def save_projection_plot(pca, X_val, y_val, explained, path):
     plt.close(figure)
 
 def top_loadings_table(pca, feature_names, explained, n_components=3, top_n=15):
+    """Return the largest absolute loadings per component as a table."""
     rows = []
     for index in range(min(n_components, pca.n_components_)):
         values = pd.Series(pca.components_[index], index=feature_names)
@@ -131,14 +141,18 @@ def run_pca_experiment(data_dir=None, output_dir=None,
                        variance_targets=VARIANCE_TARGETS,
                        component_counts=COMPONENT_COUNTS,
                        cv_folds=CV_FOLDS):
+    """Compare no-PCA, variance-target and fixed-component pipelines; save outputs."""
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
     explained = explained_variance_table(X_train)
+    # Full PCA projection is fitted on the training split only.
     projection_pca = new_pca().fit(X_train)
+    # Fixed shuffled folds keep comparisons paired across representations.
     cv = KFold(n_splits=cv_folds, shuffle=True, random_state=RANDOM_STATE)
 
+    # Compare the no-PCA baseline with variance-target and fixed-count variants.
     rows = [evaluate("No PCA", build_baseline_pipeline(),
                      X_train, y_train, X_val, y_val, cv)]
     rows[0].update({"n_components": int(X_train.shape[1]),
@@ -167,6 +181,7 @@ def run_pca_experiment(data_dir=None, output_dir=None,
         })
         rows.append(row)
 
+    # Persist all tables and figures in the dedicated PCA output directory.
     table = pd.DataFrame(rows)
     explained_path = output_dir / "linear_regression_pca_explained_variance.csv"
     plot_path = output_dir / "linear_regression_pca_explained_variance.png"

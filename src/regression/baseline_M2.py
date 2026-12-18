@@ -54,6 +54,7 @@ def load_regression_splits(data_dir=None):
             "Run: python src/Preprocessing/Regression/Regression_M2.py"
         )
 
+    # Load only train and validation; the test split is reserved for final evaluation.
     train = pd.read_csv(train_path)
     val = pd.read_csv(val_path)
     for name, frame in (("train", train), ("validation", val)):
@@ -80,6 +81,7 @@ def apply_train_adr_cap(X_train, y_train, adr_cap=None):
         return X_train, y_train
     if not isinstance(adr_cap, (int, float)) or adr_cap <= 0:
         raise SystemExit(f"ADR cap must be None or a positive number, got {adr_cap!r}.")
+    # Keep training rows at or below the cap; validation rows are never filtered.
     keep = y_train <= adr_cap
     return X_train.loc[keep], y_train.loc[keep]
 
@@ -124,6 +126,7 @@ def run_baseline_cv(model_name="all", data_dir=None, output_dir=None, adr_cap=AD
     X_train, y_train = apply_train_adr_cap(X_train, y_train, adr_cap)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Training-only shuffled 5-fold CV leaves validation and test untouched.
     cv = KFold(n_splits=5, shuffle=True, random_state=42)
     started = time.perf_counter()
     result = cross_validate(
@@ -173,6 +176,7 @@ def run_validation_report(model_name="all", data_dir=None, output_dir=None, adr_
     X_train, y_train = apply_train_adr_cap(X_train, y_train, adr_cap)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Fit the baseline on train and score it on validation.
     pipeline = build_pipeline()
     started = time.perf_counter()
     pipeline.fit(X_train, y_train)
@@ -196,6 +200,7 @@ def run_validation_report(model_name="all", data_dir=None, output_dir=None, adr_
     row.update({f"train_{metric}": value for metric, value in train_metrics.items()})
     row.update({f"val_{metric}": value for metric, value in val_metrics.items()})
 
+    # Save validation metrics, predictions, coefficients and the residual plot.
     table = pd.DataFrame([row])
     suffix = "" if adr_cap is None else f"_cap_{adr_cap:g}"
     metrics_path = output_dir / f"baseline_validation_metrics{suffix}.csv"
@@ -248,6 +253,7 @@ def run_adr_cap_experiment(data_dir=None, output_dir=None, caps=ADR_CAP_VARIANTS
     X_train_original, X_val, y_train_original, y_val = load_regression_splits(data_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Compare no-cap and capped variants on the same train/validation split.
     rows = []
     for adr_cap in caps:
         X_train, y_train = apply_train_adr_cap(
@@ -310,6 +316,7 @@ def run_final_test_evaluation(adr_cap=ADR_CAP, data_dir=None, output_dir=None):
     """Fit the selected cap on train and evaluate the locked test split once."""
     data_dir = Path(data_dir) if data_dir is not None else DATA_DIR
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
+    # The locked test split is loaded only here for the already-selected cap variant.
     X_train, _, y_train, _ = load_regression_splits(data_dir)
     X_train, y_train = apply_train_adr_cap(X_train, y_train, adr_cap)
     X_test, y_test = load_final_test_split(data_dir)

@@ -77,6 +77,7 @@ def describe_search_space(space=None):
 
 
 def _suggest_params(trial, space):
+    """Sample one hyperparameter set from an int/float/choice search space."""
     params = {}
     for name, spec in space.items():
         kind = spec["type"]
@@ -104,12 +105,14 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
+    # Shuffled 5-fold KFold is shared by the search and baseline CV.
     cv = KFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     optuna.logging.set_verbosity(optuna.logging.WARNING)
 
     trial_records = []
 
     def objective(trial):
+        """Score one Optuna trial with 5-fold train CV and return mean RMSE."""
         params = _suggest_params(trial, space)
         scores = cross_validate(
             build_model(**params),
@@ -132,15 +135,18 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
         trial_records.append(record)
         return record[f"mean_test_{OPTIMISATION_METRIC}"]
 
+    # Fixed TPE seed and baseline enqueue keep the search reproducible.
     sampler = optuna.samplers.TPESampler(seed=RANDOM_STATE)
     study = optuna.create_study(direction="minimize", sampler=sampler)
     enqueued_default = space is SEARCH_SPACE
+    # Always evaluate the untuned baseline first as trial 0.
     if enqueued_default:
         study.enqueue_trial(default_enqueue_params())
     started = time.perf_counter()
     study.optimize(objective, n_trials=n_trials)
     search_time = time.perf_counter() - started
 
+    # Rank trials by the optimisation metric (RMSE, lower is better).
     results = pd.DataFrame(trial_records).sort_values(
         f"mean_test_{OPTIMISATION_METRIC}", ascending=True
     ).reset_index(drop=True)
@@ -180,6 +186,7 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
         "cv_R2_std": float(best_row["std_test_R2"]),
     }
 
+    # Reuse saved baseline CV metrics when available; otherwise recompute on the same folds.
     baseline_cv_path = output_dir / f"{MODEL_NAME}_baseline_cv_metrics.csv"
     if baseline_cv_path.exists():
         b_series = pd.read_csv(baseline_cv_path).iloc[0]
@@ -195,6 +202,7 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
             baseline_cv[f"cv_{metric}_mean"] = float(vals.mean())
             baseline_cv[f"cv_{metric}_std"] = float(vals.std())
 
+    # Fit untuned and tuned models on train and compare on validation.
     started = time.perf_counter()
     baseline = build_model().fit(X_train, y_train)
     baseline_fit = time.perf_counter() - started
@@ -217,6 +225,7 @@ def run_tuning(n_trials=N_TRIALS, data_dir=None, output_dir=None, artifact_dir=N
 
     comparison = pd.DataFrame(rows)
     comparison.to_csv(output_dir / f"{MODEL_NAME}_baseline_vs_tuned.csv", index=False)
+    # Save the tuned XGBoost pipeline for comparison and artifact inference.
     joblib.dump(tuned, artifact_dir / f"regression_{MODEL_NAME}_tuned.joblib")
 
     print("best Optuna params:", best_params)

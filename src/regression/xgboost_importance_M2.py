@@ -10,6 +10,7 @@ TOP_N = 15
 def gain_importance_table(model, feature_names):
     """Return gain importance for every training feature."""
     scores = model.get_booster().get_score(importance_type="gain")
+    # Reindex over all training columns so unused features appear with zero gain.
     values = pd.Series(scores, dtype=float).reindex(feature_names, fill_value=0.0)
     return (
         values.rename("gain_importance")
@@ -23,6 +24,7 @@ def run_importance_report(data_dir=None, output_dir=None):
     output_dir = Path(output_dir) if output_dir is not None else OUTPUT_DIR
     output_dir.mkdir(parents=True, exist_ok=True)
     X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
+    # Fit on train only; permutation importance is measured on validation.
     model = build_model()
     model.fit(X_train, y_train)
     gain = gain_importance_table(model, X_train.columns)
@@ -43,6 +45,7 @@ def run_importance_report(data_dir=None, output_dir=None):
         })
         .sort_values("permutation_importance_mean", ascending=False)
     )
+    # Save the full and top-15 importance tables for both methods.
     gain_path = output_dir / "xgboost_baseline_gain_importance.csv"
     gain_top_path = output_dir / "xgboost_baseline_gain_importance_top15.csv"
     perm_path = output_dir / "xgboost_baseline_permutation_importance.csv"

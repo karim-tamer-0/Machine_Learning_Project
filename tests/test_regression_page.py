@@ -10,18 +10,33 @@ from sklearn.linear_model import LinearRegression, Ridge
 
 from src.app.regression_page import (
     AGENT_COMPANY_HELP,
+    ARRIVAL_MAX_DATE,
+    ARRIVAL_MIN_DATE,
     ARTIFACT_DIR,
+    EXPECTED_ARTIFACTS,
+    MODEL_LABELS,
+    NUMERIC_BOUNDS,
+    PREDICTION_ARTIFACTS,
     PREPROCESSOR_ARTIFACT,
     RAW_ALL_MODELS,
+    SELECTED_ROW_STYLE,
+    TOTAL_GUESTS_BOUNDS,
+    TOTAL_NIGHTS_BOUNDS,
     apply_artifact_labels,
     artifact_compatibility,
     artifact_model_labels,
     artifact_status,
+    booking_range_issues,
     booking_template,
     cleaning_summary,
+    comparison_display,
+    command_for_path,
     dataset_week_number,
     default_booking,
+    form_validation_error,
     gap_table,
+    highlight_selected_row,
+    is_selected_value,
     missing_required_columns,
     missing_value_counts,
     post_cleaning_missing,
@@ -31,6 +46,7 @@ from src.app.regression_page import (
     read_booking_csv,
     read_csv,
     read_json,
+    required_columns,
     row_count_chain,
     search_space_table,
     selected_model_label,
@@ -43,6 +59,7 @@ from src.app.regression_page import (
     tuning_comparison,
     tuning_cv_results,
     tuning_improvement,
+    tuning_method,
 )
 from src.data.loader import PROJECT_ROOT
 from src.inference.regression_inference import MONTH_MAP, SAMPLE_BOOKING, predict_adr
@@ -359,8 +376,8 @@ def test_default_booking_equals_sample_booking_field_by_field():
 
 def test_agent_company_help_text_is_exact():
     assert AGENT_COMPANY_HELP == (
-        "Agent/Company ID, or NULL when there is none. "
-        "An agent ID vs NULL changes the prediction."
+        "Whether the booking has an agent/company. Only presence matters; "
+        "the raw Agent/Company ID is dropped by inference."
     )
 
 
@@ -480,3 +497,169 @@ def test_dataset_labels_and_row_count_chain():
     assert "rows with ADR<=0, zero nights or zero guests removed in src/Preprocessing/All models.py" in chain
     assert "regression cleaned 50,473" in chain
     assert "train 35,329 / validation 7,573 / test 7,571" in chain
+
+
+# ------------------------------------------------------------------- labels and inputs
+def test_random_forest_labels_are_plain():
+    assert MODEL_LABELS["random_forest"] == "Random Forest"
+    expected_labels = [label for label, _ in EXPECTED_ARTIFACTS]
+    prediction_labels = [label for label, _ in PREDICTION_ARTIFACTS]
+    assert "Tuned Random Forest" in expected_labels
+    assert "Tuned Random Forest" in prediction_labels
+    assert "Tuned Lasso" in prediction_labels
+    assert "Tuned ElasticNet" in prediction_labels
+    assert not any("(" in label for label in expected_labels + prediction_labels)
+
+
+def test_tuning_method_reads_search_optimiser_or_randomized_n_iter():
+    assert tuning_method({"search": "GridSearchCV"}) == "GridSearchCV"
+    assert tuning_method({"optimiser": "Optuna (TPESampler)"}) == "Optuna (TPESampler)"
+    assert tuning_method({"n_iter": 15}) == "RandomizedSearchCV (15 candidates)"
+    assert tuning_method({}) == ""
+
+
+def test_command_for_path_maps_every_output_and_artifact_type():
+    cases = {
+        "regression_preprocessor.joblib": "python src/Preprocessing/Regression/Regression_M2.py",
+        "regression_selected_model.joblib": "python main.py compare --task regression",
+        "regression_linear_regression.pkl": "python src/regression/save_linear_artifact.py",
+        "regression_ridge_tuned.joblib": "python main.py tune --task regression --model ridge",
+        "regression_lasso_tuned.joblib": "python main.py tune --task regression --model lasso",
+        "regression_elasticnet_tuned.joblib": "python main.py tune --task regression --model elasticnet",
+        "regression_xgboost_tuned.joblib": "python main.py tune --task regression --model xgboost",
+        "regression_random_forest_tuned.joblib": "python main.py tune --task regression --model random_forest",
+        "baseline_cv_metrics.csv": "python main.py baseline --task regression --model linear_regression",
+        "baseline_validation_metrics.csv": "python main.py evaluate --task regression --model linear_regression",
+        "linear_regression_coefficients.csv": "python main.py evaluate --task regression --model linear_regression",
+        "linear_regression_residuals.png": "python main.py evaluate --task regression --model linear_regression",
+        "linear_regression_predictions_val.csv": "python main.py evaluate --task regression --model linear_regression",
+        "linear_regression_pca_explained_variance.csv": "python main.py pca --task regression",
+        "linear_regression_pca_explained_variance.png": "python main.py pca --task regression",
+        "linear_regression_pca_model_comparison.csv": "python main.py pca --task regression",
+        "linear_regression_pca_2d_adr.png": "python main.py pca --task regression",
+        "linear_regression_pca_top_loadings.csv": "python main.py pca --task regression",
+        "ridge_baseline_vs_tuned.csv": "python main.py tune --task regression --model ridge",
+        "ridge_tuned_coefficients.csv": "python main.py tune --task regression --model ridge",
+        "ridge_tuning_best.json": "python main.py tune --task regression --model ridge",
+        "ridge_tuning_cv_results.csv": "python main.py tune --task regression --model ridge",
+        "lasso_baseline_vs_tuned.csv": "python main.py tune --task regression --model lasso",
+        "lasso_tuned_coefficients.csv": "python main.py tune --task regression --model lasso",
+        "lasso_tuning_best.json": "python main.py tune --task regression --model lasso",
+        "lasso_tuning_cv_results.csv": "python main.py tune --task regression --model lasso",
+        "elasticnet_baseline_vs_tuned.csv": "python main.py tune --task regression --model elasticnet",
+        "elasticnet_tuned_coefficients.csv": "python main.py tune --task regression --model elasticnet",
+        "elasticnet_tuning_best.json": "python main.py tune --task regression --model elasticnet",
+        "elasticnet_tuning_cv_results.csv": "python main.py tune --task regression --model elasticnet",
+        "xgboost_baseline_feature_importances_top15.csv": "python main.py evaluate --task regression --model xgboost",
+        "xgboost_baseline_gain_importance_top15.csv": "python -m src.regression.xgboost_importance_M2",
+        "xgboost_baseline_permutation_importance_top15.csv": "python -m src.regression.xgboost_importance_M2",
+        "xgboost_feature_group_ablation_folds.csv": "python -m src.regression.xgboost_feature_ablation_M2",
+        "feature_set_confirmation_folds.csv": "python -m src.regression.feature_set_confirmation_M2",
+        "xgboost_baseline_cv_metrics.csv": "python main.py baseline --task regression --model xgboost",
+        "xgboost_baseline_validation_metrics.csv": "python main.py evaluate --task regression --model xgboost",
+        "xgboost_baseline_diagnostics.png": "python main.py evaluate --task regression --model xgboost",
+        "xgboost_baseline_feature_importances.csv": "python main.py evaluate --task regression --model xgboost",
+        "xgboost_baseline_predictions_val.csv": "python main.py evaluate --task regression --model xgboost",
+        "xgboost_baseline_gain_importance.csv": "python -m src.regression.xgboost_importance_M2",
+        "xgboost_baseline_permutation_importance.csv": "python -m src.regression.xgboost_importance_M2",
+        "xgboost_baseline_vs_tuned.csv": "python main.py tune --task regression --model xgboost",
+        "xgboost_tuning_best.json": "python main.py tune --task regression --model xgboost",
+        "xgboost_tuning_cv_results.csv": "python main.py tune --task regression --model xgboost",
+        "xgboost_feature_group_ablation.csv": "python -m src.regression.xgboost_feature_ablation_M2",
+        "feature_set_confirmation.csv": "python -m src.regression.feature_set_confirmation_M2",
+        "random_forest_baseline_cv_metrics.csv": "python main.py baseline --task regression --model random_forest",
+        "random_forest_baseline_validation_metrics.csv": "python main.py evaluate --task regression --model random_forest",
+        "random_forest_baseline_diagnostics.png": "python main.py evaluate --task regression --model random_forest",
+        "random_forest_baseline_feature_importances.csv": "python main.py evaluate --task regression --model random_forest",
+        "random_forest_baseline_predictions_val.csv": "python main.py evaluate --task regression --model random_forest",
+        "random_forest_baseline_vs_tuned.csv": "python main.py tune --task regression --model random_forest",
+        "random_forest_tuning_best.json": "python main.py tune --task regression --model random_forest",
+        "random_forest_tuning_cv_results.csv": "python main.py tune --task regression --model random_forest",
+        "random_forest_pca_comparison.csv": "python main.py pca --task regression --model random_forest",
+        "random_forest_pca_comparison.png": "python main.py pca --task regression --model random_forest",
+        "selection.json": "python main.py compare --task regression",
+        "final_test_metrics.csv": "python main.py compare --task regression",
+        "final_test_predictions.csv": "python main.py compare --task regression",
+        "final_test_diagnostics.png": "python main.py compare --task regression",
+        "model_comparison.csv": "python main.py compare --task regression",
+        "model_comparison.png": "python main.py compare --task regression",
+        "All_models_data.csv": "python src/Preprocessing/All models.py",
+        "H2.csv": "restore data/H2.csv from the raw H2 hotel dataset",
+        "regression_cleaned.csv": "python src/Preprocessing/Regression/Regression_M2.py",
+        "train_regression.csv": "python src/Preprocessing/Regression/Regression_M2.py",
+        "val_regression.csv": "python src/Preprocessing/Regression/Regression_M2.py",
+        "test_regression.csv": "python src/Preprocessing/Regression/Regression_M2.py",
+    }
+    for name, expected in cases.items():
+        assert command_for_path(Path("outputs") / name) == expected, name
+
+
+def test_required_columns_accepts_has_agent_and_has_company():
+    assert len(required_columns()) == 24
+    frame = pd.DataFrame([SAMPLE_BOOKING]).drop(columns=["Agent", "Company"])
+    assert missing_required_columns(frame) == ["Agent", "Company"]
+    frame["HasAgent"] = [1]
+    frame["HasCompany"] = [0]
+    assert missing_required_columns(frame) == []
+    assert missing_required_columns(frame.drop(columns=["LeadTime"])) == ["LeadTime"]
+
+
+def test_form_bounds_and_totals_match_training_ranges():
+    assert ARRIVAL_MIN_DATE == date(2015, 7, 1)
+    assert ARRIVAL_MAX_DATE == date(2017, 8, 31)
+    assert NUMERIC_BOUNDS["LeadTime"] == (0, 629)
+    assert NUMERIC_BOUNDS["Adults"] == (0, 4)
+    assert NUMERIC_BOUNDS["Children"] == (0, 3)
+    assert NUMERIC_BOUNDS["Babies"] == (0, 10)
+    assert TOTAL_NIGHTS_BOUNDS == (1, 34)
+    assert TOTAL_GUESTS_BOUNDS == (1, 12)
+    assert form_validation_error(default_booking()) is None
+    no_nights = default_booking()
+    no_nights.update({"StaysInWeekendNights": 0, "StaysInWeekNights": 0})
+    assert "at least 1" in form_validation_error(no_nights)
+    no_guests = default_booking()
+    no_guests.update({"Adults": 0, "Children": 0, "Babies": 0})
+    assert "at least 1" in form_validation_error(no_guests)
+    too_many = default_booking()
+    too_many.update({"StaysInWeekendNights": 10, "StaysInWeekNights": 25})
+    assert "at most 34" in form_validation_error(too_many)
+
+
+def test_booking_range_issues_flags_rows_without_blocking():
+    assert booking_range_issues(pd.DataFrame([SAMPLE_BOOKING])) == {}
+    bad = dict(SAMPLE_BOOKING)
+    bad.update({
+        "LeadTime": 700,
+        "StaysInWeekendNights": 10,
+        "StaysInWeekNights": 25,
+        "Adults": 4,
+        "Children": 3,
+        "Babies": 10,
+        "ArrivalDateYear": 2018,
+        "ArrivalDateMonth": "January",
+        "ArrivalDateDayOfMonth": 1,
+    })
+    issues = booking_range_issues(pd.DataFrame([SAMPLE_BOOKING, bad]))
+    assert issues["LeadTime outside 0-629"] == 1
+    assert issues["Total nights outside 1-34"] == 1
+    assert issues["Total guests outside 1-12"] == 1
+    assert issues["Arrival date outside 2015-07-01 to 2017-08-31"] == 1
+
+
+def test_comparison_display_marks_selected_row_readably():
+    table = pd.DataFrame([
+        {"model": "xgboost", "val_RMSE": 15.5, "selected": True},
+        {"model": "ridge", "val_RMSE": 18.1, "selected": False},
+    ])
+    display = comparison_display(table)
+    assert list(display.columns)[0] == "Selected"
+    assert display["Selected"].tolist() == ["✓", ""]
+    assert is_selected_value(True)
+    assert not is_selected_value(False)
+    selected_style = highlight_selected_row(display.iloc[0])
+    assert selected_style == [SELECTED_ROW_STYLE] * len(display.columns)
+    assert "rgba(46,160,67,0.35)" in selected_style[0]
+    assert "color:" not in selected_style[0].replace("background-color:", "")
+    assert highlight_selected_row(display.iloc[1]) == [""] * len(display.columns)
+    without_flag = table.drop(columns=["selected"])
+    assert "Selected" not in comparison_display(without_flag).columns

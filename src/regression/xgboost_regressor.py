@@ -38,6 +38,7 @@ FEATURE_SET = "Milestone 2 splits (train-only CV, validation held for selection)
 
 def build_model(**params):
     """Return an unfitted XGBRegressor. With no params this is the untuned baseline."""
+    # Fixed seed and hist tree method keep baseline and tuned models reproducible.
     settings = {
         "random_state": RANDOM_STATE,
         "n_jobs": -1,
@@ -54,6 +55,7 @@ def run_baseline_cv(data_dir=None, output_dir=None):
     X_train, _, y_train, _ = load_regression_splits(data_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Training-split-only shuffled 5-fold CV; the test split is never loaded.
     cv = KFold(n_splits=CV_FOLDS, shuffle=True, random_state=RANDOM_STATE)
     started = time.perf_counter()
     result = cross_validate(
@@ -73,6 +75,7 @@ def run_baseline_cv(data_dir=None, output_dir=None):
         "n_train": len(X_train),
         "cv_folds": cv.get_n_splits(),
     }
+    # sklearn returns negated error scores, so flip them to positive metrics.
     for metric in SCORING:
         values = result[f"test_{metric}"]
         if metric != "R2":
@@ -98,6 +101,7 @@ def run_validation_report(data_dir=None, output_dir=None):
     X_train, X_val, y_train, y_val = load_regression_splits(data_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Fit on train only, then score train and validation without touching test.
     model = build_model()
     started = time.perf_counter()
     model.fit(X_train, y_train)
@@ -120,6 +124,7 @@ def run_validation_report(data_dir=None, output_dir=None):
     metrics_path = output_dir / f"{MODEL_NAME}_baseline_validation_metrics.csv"
     table.to_csv(metrics_path, index=False)
 
+    # Save validation predictions, feature importances and diagnostics for the page.
     predictions = pd.DataFrame({
         "ActualADR": y_val.to_numpy(),
         "PredictedADR": val_pred,

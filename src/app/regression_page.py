@@ -1,8 +1,8 @@
 """Streamlit page for Task A / Subteam 1: ADR regression.
 
-The page reads saved outputs and artifacts only. It never trains on the page,
-except through the explicit owner-only buttons in the Train / artifacts tab.
-Hamzah's Random Forest files are displayed read-only and are never written.
+The page reads saved outputs and artifacts. Training, evaluation, tuning and PCA
+commands run only through explicit confirmed buttons in the Train / artifacts tab.
+Random Forest results are shown alongside the other models.
 
 Run from the repository root:
     streamlit run app/regression.py
@@ -16,6 +16,7 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
+import streamlit as st
 
 from src.data.loader import PROJECT_ROOT
 from src.inference.regression_inference import (
@@ -41,7 +42,7 @@ MODEL_LABELS = {
     "lasso": "Lasso",
     "elasticnet": "ElasticNet",
     "xgboost": "XGBoost",
-    "random_forest": "Random Forest (Hamzah)",
+    "random_forest": "Random Forest",
 }
 TUNING_MODELS = ("ridge", "lasso", "elasticnet", "xgboost", "random_forest")
 OWNER_TUNING_MODELS = ("ridge", "lasso", "elasticnet", "xgboost")
@@ -52,15 +53,17 @@ EXPECTED_ARTIFACTS = (
     ("Tuned Ridge", "regression_ridge_tuned.joblib"),
     ("Tuned Lasso", "regression_lasso_tuned.joblib"),
     ("Tuned ElasticNet", "regression_elasticnet_tuned.joblib"),
-    ("Tuned Random Forest (Hamzah)", "regression_random_forest_tuned.joblib"),
+    ("Tuned Random Forest", "regression_random_forest_tuned.joblib"),
     ("Linear Regression baseline", "regression_linear_regression.pkl"),
 )
 PREDICTION_ARTIFACTS = (
     ("Selected model", "regression_selected_model.joblib"),
     ("Linear Regression baseline", "regression_linear_regression.pkl"),
     ("Tuned Ridge", "regression_ridge_tuned.joblib"),
+    ("Tuned Lasso", "regression_lasso_tuned.joblib"),
+    ("Tuned ElasticNet", "regression_elasticnet_tuned.joblib"),
     ("Tuned XGBoost", "regression_xgboost_tuned.joblib"),
-    ("Tuned Random Forest (Hamzah)", "regression_random_forest_tuned.joblib"),
+    ("Tuned Random Forest", "regression_random_forest_tuned.joblib"),
 )
 ARTIFACT_MODEL_LABELS = {
     "regression_xgboost_tuned.joblib": ("xgboost", "tuned"),
@@ -71,14 +74,32 @@ ARTIFACT_MODEL_LABELS = {
 }
 MISSING_TEXT_VALUES = {"NULL", "NA", "NAN", ""}
 AGENT_COMPANY_HELP = (
-    "Agent/Company ID, or NULL when there is none. "
-    "An agent ID vs NULL changes the prediction."
+    "Whether the booking has an agent/company. Only presence matters; "
+    "the raw Agent/Company ID is dropped by inference."
 )
 POST_CLEANING_FILES = (
     ("Regression cleaned", "regression_cleaned.csv"),
     ("Train", "train_regression.csv"),
     ("Validation", "val_regression.csv"),
 )
+ARRIVAL_MIN_DATE = date(2015, 7, 1)
+ARRIVAL_MAX_DATE = date(2017, 8, 31)
+NUMERIC_BOUNDS = {
+    "LeadTime": (0, 629),
+    "StaysInWeekendNights": (0, 10),
+    "StaysInWeekNights": (0, 25),
+    "Adults": (0, 4),
+    "Children": (0, 3),
+    "Babies": (0, 10),
+    "IsRepeatedGuest": (0, 1),
+    "PreviousCancellations": (0, 21),
+    "PreviousBookingsNotCanceled": (0, 72),
+    "RequiredCarParkingSpaces": (0, 3),
+    "TotalOfSpecialRequests": (0, 5),
+}
+TOTAL_NIGHTS_BOUNDS = (1, 34)
+TOTAL_GUESTS_BOUNDS = (1, 12)
+SELECTED_ROW_STYLE = "background-color: rgba(46,160,67,0.35)"
 LEAKAGE_REASONS = {
     "IsCanceled": "Outcome column; not known when the booking is created.",
     "ReservationStatus": "Final reservation status; only known after the stay.",
@@ -91,20 +112,50 @@ LEAKAGE_REASONS = {
     "ADR": "Target variable.",
 }
 DATE_FIELDS = ("ArrivalDateYear", "ArrivalDateMonth", "ArrivalDateWeekNumber", "ArrivalDateDayOfMonth")
-FORM_FIELDS = [name for name in SAMPLE_BOOKING if name not in DATE_FIELDS]
+FORM_FIELDS = [
+    name for name in SAMPLE_BOOKING
+    if name not in DATE_FIELDS and name not in {"Agent", "Company"}
+]
 
 
 # ----------------------------------------------------------------------------- data access
+def _stamp(path):
+    """File modification stamp used in cache keys so edits invalidate cached data."""
+    path = Path(path)
+    try:
+        return path.stat().st_mtime_ns if path.exists() else None
+    except OSError:
+        return None
+
+
+@st.cache_data(show_spinner=False)
+def _read_csv_cached(path_str, stamp):
+    """Read a CSV once per path+mtime; cached because reruns touch the same tables."""
+    path = Path(path_str)
+    return pd.read_csv(path) if path.exists() else None
+
+
+@st.cache_data(show_spinner=False)
+def _read_json_cached(path_str, stamp):
+    """Read a JSON file once per path+mtime; cached like the CSV reader."""
+    path = Path(path_str)
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
 def read_csv(path):
     """A saved CSV table, or None when the step that writes it has not been run."""
     path = Path(path)
-    return pd.read_csv(path) if path.exists() else None
+    if not path.exists():
+        return None
+    return _read_csv_cached(str(path.resolve()), _stamp(path))
 
 
 def read_json(path):
     """A saved JSON file as a dict, or None when it does not exist."""
     path = Path(path)
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if not path.exists():
+        return None
+    return _read_json_cached(str(path.resolve()), _stamp(path))
 
 
 def selection(root):
@@ -175,6 +226,16 @@ def top_cv_results(table, n=10):
     elif "mean_test_RMSE" in out.columns:
         out = out.sort_values("mean_test_RMSE")
     return out.head(n)
+
+
+def tuning_method(best):
+    """Human-readable search method from a tuning summary, including RandomizedSearchCV."""
+    method = best.get("search") or best.get("optimiser") if best else None
+    if method:
+        return str(method)
+    if best and "n_iter" in best:
+        return f"RandomizedSearchCV ({best['n_iter']} candidates)"
+    return ""
 
 
 def tuning_improvement(table):
@@ -250,30 +311,33 @@ def apply_artifact_labels(result, model_path):
     return out
 
 
+@st.cache_resource(show_spinner=False)
+def _expected_feature_columns_cached(path_str, stamp):
+    """Load preprocessor feature_columns once per artifact path+mtime."""
+    payload = joblib.load(path_str)
+    columns = payload.get("feature_columns") if isinstance(payload, dict) else None
+    return tuple(columns) if columns is not None else None
+
+
 def expected_feature_columns(preprocessor_path):
     """Feature columns recorded in the saved preprocessor artifact, or None."""
     path = Path(preprocessor_path)
     if not path.exists():
         return None
     try:
-        payload = joblib.load(path)
+        columns = _expected_feature_columns_cached(str(path.resolve()), _stamp(path))
     except Exception:
         return None
-    columns = payload.get("feature_columns") if isinstance(payload, dict) else None
     return list(columns) if columns is not None else None
 
 
-def artifact_compatibility(path, expected_columns):
-    """Compare a model's feature_names_in_ with expected preprocessor columns.
-
-    Returns (status, message) with status "ok", "stale" or "unknown".
-    "unknown" means the estimator stores no feature_names_in_ and is treated as ok.
-    """
-    path = Path(path)
+@st.cache_resource(show_spinner=False)
+def _loaded_feature_names_cached(path_str, stamp):
+    """Load a model artifact once per path+mtime and return its stored feature names."""
     try:
-        payload = joblib.load(path)
+        payload = joblib.load(path_str)
     except Exception as error:
-        return "unknown", f"Could not inspect the artifact ({error}); treating it as ok."
+        return "error", str(error)
     estimator = (
         payload["estimator"]
         if isinstance(payload, dict) and "estimator" in payload
@@ -284,11 +348,26 @@ def artifact_compatibility(path, expected_columns):
     except Exception:
         feature_names = None
     if feature_names is None:
+        return "unknown", None
+    return "ok", tuple(str(name) for name in feature_names)
+
+
+def artifact_compatibility(path, expected_columns):
+    """Compare a model's feature_names_in_ with expected preprocessor columns.
+
+    Returns (status, message) with status "ok", "stale" or "unknown".
+    "unknown" means the estimator stores no feature_names_in_ and is treated as ok.
+    """
+    path = Path(path)
+    state, payload = _loaded_feature_names_cached(str(path.resolve()), _stamp(path))
+    if state == "error":
+        return "unknown", f"Could not inspect the artifact ({payload}); treating it as ok."
+    if state == "unknown":
         return (
             "unknown",
             "The artifact stores no feature_names_in_; compatibility is unknown (treated as ok).",
         )
-    model_features = {str(name) for name in feature_names}
+    model_features = set(payload)
     expected_features = {str(name) for name in (expected_columns or [])}
     missing = sorted(expected_features - model_features)
     extra = sorted(model_features - expected_features)
@@ -306,14 +385,24 @@ def artifact_compatibility(path, expected_columns):
     return "stale", message
 
 
+@st.cache_resource(show_spinner=False)
+def _selected_model_names_cached(path_str, stamp):
+    """Load the selected bundle once per path+mtime and return its model/config names."""
+    payload = joblib.load(path_str)
+    if isinstance(payload, dict):
+        return payload.get("model_name"), payload.get("config")
+    return None, None
+
+
 def selected_model_label(path):
     """Display label for the selected-model bundle."""
+    path = Path(path)
     try:
-        payload = joblib.load(path)
+        model_name, config = _selected_model_names_cached(str(path.resolve()), _stamp(path))
     except Exception:
         return "Selected model"
-    if isinstance(payload, dict) and payload.get("model_name") and payload.get("config"):
-        return f"Selected model ({payload['model_name']}, {payload['config']})"
+    if model_name and config:
+        return f"Selected model ({model_name}, {config})"
     return "Selected model"
 
 
@@ -419,12 +508,10 @@ def missing_value_counts(frame):
     return pd.DataFrame(rows, columns=["column", "missing"])
 
 
-def raw_overview(root):
-    """Rows, columns, dtypes, missing values, duplicates and describe for All_models_data.csv."""
-    path = Path(root) / "src" / "data" / "All_models_data.csv"
-    if not path.exists():
-        return None
-    frame = pd.read_csv(path)
+@st.cache_data(show_spinner=False)
+def _raw_overview_cached(path_str, stamp):
+    """Compute the shared-table overview once per file path+mtime."""
+    frame = pd.read_csv(path_str)
     dtypes = frame.dtypes.astype(str).rename("dtype").rename_axis("column").reset_index()
     missing = missing_value_counts(frame)
     describe = frame.describe(include="all").transpose().rename_axis("column").reset_index()
@@ -438,17 +525,41 @@ def raw_overview(root):
     }
 
 
+def raw_overview(root):
+    """Rows, columns, dtypes, missing values, duplicates and describe for All_models_data.csv."""
+    path = Path(root) / "src" / "data" / "All_models_data.csv"
+    if not path.exists():
+        return None
+    return _raw_overview_cached(str(path.resolve()), _stamp(path))
+
+
+@st.cache_data(show_spinner=False)
+def _raw_h2_shape_cached(path_str, stamp):
+    """Count raw H2 rows and columns without holding the whole file in cache."""
+    rows = len(pd.read_csv(path_str, usecols=[0]))
+    columns = len(pd.read_csv(path_str, nrows=0).columns)
+    return {"rows": rows, "columns": columns}
+
+
 def raw_h2_shape(root):
     """Shape of the full raw H2 file, or None."""
     path = Path(root) / "data" / "H2.csv"
     if not path.exists():
         return None
-    frame = pd.read_csv(path)
-    return {"rows": len(frame), "columns": frame.shape[1]}
+    return _raw_h2_shape_cached(str(path.resolve()), _stamp(path))
+
+
+@st.cache_data(show_spinner=False)
+def _cleaning_summary_cached(keys):
+    """Load only the first column of each split so test ADR values are never loaded."""
+    rows = []
+    for label, path_str in keys:
+        rows.append({"Dataset": label, "Rows": len(pd.read_csv(path_str, usecols=[0]))})
+    return pd.DataFrame(rows)
 
 
 def cleaning_summary(root):
-    """Raw, cleaned and split row counts. The test split is read only for its row count."""
+    """Raw, cleaned and split row counts; only the test split's row count is loaded."""
     root = Path(root)
     paths = {
         "Raw H2 (data/H2.csv)": root / "data" / "H2.csv",
@@ -460,11 +571,22 @@ def cleaning_summary(root):
     }
     if any(not path.exists() for path in paths.values()):
         return None
-    rows = []
-    for label, path in paths.items():
-        # usecols=[0] reads only the first column; the test ADR column is never loaded.
-        rows.append({"Dataset": label, "Rows": len(pd.read_csv(path, usecols=[0]))})
-    return pd.DataFrame(rows)
+    keys = tuple((label, str(path.resolve())) for label, path in paths.items())
+    return _cleaning_summary_cached(keys)
+
+
+@st.cache_data(show_spinner=False)
+def _row_count_chain_cached(keys):
+    """Format the row-count chain from cached first-column row counts only."""
+    counts = {role: len(pd.read_csv(path_str, usecols=[0])) for role, path_str in keys}
+    return (
+        f"Raw H2 {counts['h2']:,} -> shared upstream-cleaned table "
+        f"(All_models_data.csv) {counts['shared']:,} "
+        f"(rows with ADR<=0, zero nights or zero guests removed in "
+        f"src/Preprocessing/All models.py) -> regression cleaned {counts['cleaned']:,} "
+        f"-> train {counts['train']:,} / validation {counts['val']:,} / "
+        f"test {counts['test']:,} (test row count only; test values are never loaded)"
+    )
 
 
 def row_count_chain(root):
@@ -481,29 +603,16 @@ def row_count_chain(root):
     }
     if any(not path.exists() for path in paths.values()):
         return None
-
-    def count(path):
-        # Only the first column is read, so no test ADR values are loaded.
-        return len(pd.read_csv(path, usecols=[0]))
-
-    return (
-        f"Raw H2 {count(paths['h2']):,} -> shared upstream-cleaned table "
-        f"(All_models_data.csv) {count(paths['shared']):,} "
-        f"(rows with ADR<=0, zero nights or zero guests removed in "
-        f"src/Preprocessing/All models.py) -> regression cleaned {count(paths['cleaned']):,} "
-        f"-> train {count(paths['train']):,} / validation {count(paths['val']):,} / "
-        f"test {count(paths['test']):,} (test row count only; test values are never loaded)"
-    )
+    keys = tuple((role, str(path.resolve())) for role, path in paths.items())
+    return _row_count_chain_cached(keys)
 
 
-def post_cleaning_missing(root):
-    """Missing-cell counts for post-cleaning splits; the test split is never loaded."""
-    data_dir = Path(root) / "src" / "data" / "regression_data" / "Milestone 2"
-    if any(not (data_dir / name).exists() for _, name in POST_CLEANING_FILES):
-        return None
+@st.cache_data(show_spinner=False)
+def _post_cleaning_missing_cached(keys):
+    """Count missing cells in the cleaned/train/validation frames only."""
     rows = []
-    for label, name in POST_CLEANING_FILES:
-        frame = pd.read_csv(data_dir / name)
+    for label, path_str in keys:
+        frame = pd.read_csv(path_str)
         counts = missing_value_counts(frame)
         rows.append({
             "Dataset": label,
@@ -514,12 +623,20 @@ def post_cleaning_missing(root):
     return pd.DataFrame(rows)
 
 
-def train_adr(root):
-    """ADR summary and histogram from the training split only."""
-    path = Path(root) / "src" / "data" / "regression_data" / "Milestone 2" / "train_regression.csv"
-    if not path.exists():
+def post_cleaning_missing(root):
+    """Missing-cell counts for post-cleaning splits; the test split is never loaded."""
+    data_dir = Path(root) / "src" / "data" / "regression_data" / "Milestone 2"
+    if any(not (data_dir / name).exists() for _, name in POST_CLEANING_FILES):
         return None
-    adr = pd.read_csv(path, usecols=["ADR"])["ADR"]
+    keys = tuple((label, str((data_dir / name).resolve()))
+                 for label, name in POST_CLEANING_FILES)
+    return _post_cleaning_missing_cached(keys)
+
+
+@st.cache_data(show_spinner=False)
+def _train_adr_cached(path_str, stamp):
+    """Summarise the training ADR column and build its histogram once per mtime."""
+    adr = pd.read_csv(path_str, usecols=["ADR"])["ADR"]
     summary = adr.describe().rename("value").rename_axis("statistic").reset_index()
     summary.loc[len(summary)] = {"statistic": "skew", "value": float(adr.skew())}
     counts, edges = np.histogram(adr, bins=30)
@@ -530,12 +647,18 @@ def train_adr(root):
     return {"summary": summary, "histogram": histogram}
 
 
-def preprocessor_options(preprocessor_path):
-    """Dropdown options from the saved encoder categories, or None."""
-    path = Path(preprocessor_path)
+def train_adr(root):
+    """ADR summary and histogram from the training split only."""
+    path = Path(root) / "src" / "data" / "regression_data" / "Milestone 2" / "train_regression.csv"
     if not path.exists():
         return None
-    payload = joblib.load(path)
+    return _train_adr_cached(str(path.resolve()), _stamp(path))
+
+
+@st.cache_resource(show_spinner=False)
+def _preprocessor_options_cached(path_str, stamp):
+    """Load encoder categories and country grouping once per preprocessor mtime."""
+    payload = joblib.load(path_str)
     encoder = payload.get("encoder")
     if encoder is None:
         return None
@@ -547,25 +670,127 @@ def preprocessor_options(preprocessor_path):
     return options
 
 
+def preprocessor_options(preprocessor_path):
+    """Dropdown options from the saved encoder categories, or None."""
+    path = Path(preprocessor_path)
+    if not path.exists():
+        return None
+    return _preprocessor_options_cached(str(path.resolve()), _stamp(path))
+
+
 def required_columns():
-    """The 24 raw input fields required by predict_adr."""
+    """The 24 raw input field names; HasAgent/HasCompany may satisfy Agent/Company."""
     return list(SAMPLE_BOOKING)
 
 
 def missing_required_columns(frame, required=None):
-    """Required columns absent from an uploaded booking table."""
+    """Required columns absent from an uploaded booking table.
+
+    HasAgent/HasCompany satisfy the corresponding Agent/Company requirement because
+    inference accepts either representation of the presence flags.
+    """
     required = required_columns() if required is None else list(required)
-    return [column for column in required if column not in frame.columns]
+    columns = set(frame.columns)
+    missing = []
+    for column in required:
+        if column in columns:
+            continue
+        if column == "Agent" and "HasAgent" in columns:
+            continue
+        if column == "Company" and "HasCompany" in columns:
+            continue
+        missing.append(column)
+    return missing
+
+
+@st.cache_data(show_spinner=False)
+def _read_booking_csv_cached(path_str, stamp, max_rows):
+    """Read a booking CSV from disk once per path+mtime, preserving literal NULL text."""
+    return pd.read_csv(path_str, keep_default_na=False, dtype=str, nrows=max_rows)
 
 
 def read_booking_csv(source, max_rows=20000):
     """Read a booking CSV without turning the literal text NULL into NaN."""
+    if isinstance(source, (str, Path)):
+        path = Path(source)
+        return _read_booking_csv_cached(str(path.resolve()), _stamp(path), max_rows)
     return pd.read_csv(source, keep_default_na=False, dtype=str, nrows=max_rows)
 
 
 def booking_template():
     """One-row CSV template built from SAMPLE_BOOKING."""
     return pd.DataFrame([SAMPLE_BOOKING])
+
+
+def _presence(value):
+    """True when a raw Agent/Company value represents an actual ID rather than NULL/blank."""
+    return str(value).strip().upper() not in MISSING_TEXT_VALUES
+
+
+def form_validation_error(record):
+    """Return a message when total nights or total guests are outside valid bounds."""
+    # Total nights and guests are validated across their component fields.
+    nights = int(record["StaysInWeekendNights"]) + int(record["StaysInWeekNights"])
+    guests = int(record["Adults"]) + int(record["Children"]) + int(record["Babies"])
+    if nights < TOTAL_NIGHTS_BOUNDS[0]:
+        return "Total nights (weekend + week nights) must be at least 1."
+    if nights > TOTAL_NIGHTS_BOUNDS[1]:
+        return f"Total nights (weekend + week nights) must be at most {TOTAL_NIGHTS_BOUNDS[1]}."
+    if guests < TOTAL_GUESTS_BOUNDS[0]:
+        return "Total guests (adults + children + babies) must be at least 1."
+    if guests > TOTAL_GUESTS_BOUNDS[1]:
+        return f"Total guests (adults + children + babies) must be at most {TOTAL_GUESTS_BOUNDS[1]}."
+    return None
+
+
+def booking_range_issues(frame):
+    """Count uploaded rows outside the training ranges; warnings only, never blocking."""
+    issues = {}
+    for column, (low, high) in NUMERIC_BOUNDS.items():
+        if column not in frame.columns:
+            continue
+        values = pd.to_numeric(frame[column], errors="coerce")
+        bad = values.isna() | (values < low) | (values > high)
+        if bad.any():
+            issues[f"{column} outside {low}-{high}"] = int(bad.sum())
+
+    night_cols = ["StaysInWeekendNights", "StaysInWeekNights"]
+    if all(column in frame.columns for column in night_cols):
+        total = sum(pd.to_numeric(frame[column], errors="coerce") for column in night_cols)
+        low, high = TOTAL_NIGHTS_BOUNDS
+        bad = total.isna() | (total < low) | (total > high)
+        if bad.any():
+            issues[f"Total nights outside {low}-{high}"] = int(bad.sum())
+
+    guest_cols = ["Adults", "Children", "Babies"]
+    if all(column in frame.columns for column in guest_cols):
+        total = sum(pd.to_numeric(frame[column], errors="coerce") for column in guest_cols)
+        low, high = TOTAL_GUESTS_BOUNDS
+        bad = total.isna() | (total < low) | (total > high)
+        if bad.any():
+            issues[f"Total guests outside {low}-{high}"] = int(bad.sum())
+
+    date_cols = ["ArrivalDateYear", "ArrivalDateMonth", "ArrivalDateDayOfMonth"]
+    if all(column in frame.columns for column in date_cols):
+        year = pd.to_numeric(frame["ArrivalDateYear"], errors="coerce")
+        month_names = frame["ArrivalDateMonth"].astype(str).str.strip()
+        # Accept month names (data format) or numeric months (the form format).
+        month = month_names.map(MONTH_MAP)
+        month = month.where(month.notna(), pd.to_numeric(month_names, errors="coerce"))
+        day = pd.to_numeric(frame["ArrivalDateDayOfMonth"], errors="coerce")
+        dates = pd.to_datetime(
+            pd.DataFrame({"year": year, "month": month, "day": day}), errors="coerce"
+        )
+        bad = (
+            dates.isna()
+            | (dates < pd.Timestamp(ARRIVAL_MIN_DATE))
+            | (dates > pd.Timestamp(ARRIVAL_MAX_DATE))
+        )
+        if bad.any():
+            issues[
+                f"Arrival date outside {ARRIVAL_MIN_DATE.isoformat()} to {ARRIVAL_MAX_DATE.isoformat()}"
+            ] = int(bad.sum())
+    return issues
 
 
 def sample_arrival_date():
@@ -630,8 +855,15 @@ def command_for_path(path):
     if name in {"selection.json", "final_test_metrics.csv", "final_test_diagnostics.png",
                 "model_comparison.csv", "model_comparison.png"} or "comparison" in text:
         return "python main.py compare --task regression"
-    if name in {"All_models_data.csv", "H2.csv"}:
+    if name == "All_models_data.csv":
         return "python src/Preprocessing/All models.py"
+    if name == "H2.csv":
+        # Raw input data: restore it from the course dataset if missing.
+        return "restore data/H2.csv from the raw H2 hotel dataset"
+    if name in {"regression_cleaned.csv", "train_regression.csv", "val_regression.csv",
+                "test_regression.csv"}:
+        # The Milestone 2 preprocessing script regenerates cleaned and split tables.
+        return "python src/Preprocessing/Regression/Regression_M2.py"
     if name.endswith("_baseline_vs_tuned.csv") or name.endswith("_tuned_coefficients.csv"):
         model = "random_forest" if name.startswith("random_forest_") else name.split("_", 1)[0]
         return f"python main.py tune --task regression --model {model}"
@@ -656,6 +888,7 @@ def command_for_path(path):
 
 # ----------------------------------------------------------------------------- page helpers
 def _source(st, path):
+    """Show the repository-relative source path of a displayed table or figure."""
     st.caption(f"Source: `{source_label(path)}`")
 
 
@@ -720,6 +953,7 @@ def _run_preprocessor(st):
 
 # ----------------------------------------------------------------------------- tabs
 def render_dataset(st):
+    """Show shared-table overview, row counts, missing cells, leakage columns and train ADR."""
     st.subheader("Shared upstream-cleaned table (All_models_data.csv)")
     overview = raw_overview(PROJECT_ROOT)
     h2 = raw_h2_shape(PROJECT_ROOT)
@@ -757,12 +991,12 @@ def render_dataset(st):
         st.info("not generated yet, run `python src/Preprocessing/Regression/Regression_M2.py`")
     else:
         st.dataframe(counts, width="stretch", hide_index=True)
-        st.caption("The test split is read only for its row count; its ADR values are never loaded.")
+        st.caption("Only the test split's row count is loaded; its ADR values are never loaded.")
     post_missing = post_cleaning_missing(PROJECT_ROOT)
     if post_missing is not None:
         st.markdown("**Missing cells in post-cleaning splits**")
         st.dataframe(post_missing, width="stretch", hide_index=True)
-        st.caption("Post-cleaning splits have 0 missing cells and the test split is read only for its row count.")
+        st.caption("Post-cleaning splits have 0 missing cells; only the test split's row count is loaded.")
 
     st.subheader("Dropped leakage and ID columns")
     leakage = pd.DataFrame(
@@ -784,6 +1018,7 @@ def render_dataset(st):
 
 
 def render_lr(st, root):
+    """Show Linear Regression CV/validation metrics, residuals and coefficients."""
     _table(st, read_csv(root / "baseline_cv_metrics.csv"),
            root / "baseline_cv_metrics.csv", "5-fold training CV")
     _table(st, read_csv(root / "baseline_validation_metrics.csv"),
@@ -800,6 +1035,7 @@ def render_lr(st, root):
 
 
 def render_lr_pca(st, root):
+    """Show Linear Regression PCA explained variance, loadings and comparison."""
     _table(st, read_csv(root / "linear_regression_pca_explained_variance.csv"),
            root / "linear_regression_pca_explained_variance.csv", "Explained variance")
     _image(st, root / "linear_regression_pca_explained_variance.png",
@@ -813,6 +1049,7 @@ def render_lr_pca(st, root):
 
 
 def render_xgboost(st, root):
+    """Show XGBoost baseline CV/validation metrics and feature importances."""
     _table(st, read_csv(root / "xgboost_baseline_cv_metrics.csv"),
            root / "xgboost_baseline_cv_metrics.csv", "5-fold training CV")
     _table(st, read_csv(root / "xgboost_baseline_validation_metrics.csv"),
@@ -827,7 +1064,7 @@ def render_xgboost(st, root):
 
 
 def render_random_forest(st, root):
-    st.caption("Random Forest (Hamzah) - read-only. This page never writes these files.")
+    """Show saved Random Forest baseline, tuning and importance outputs."""
     _table(st, read_csv(root / "random_forest_baseline_cv_metrics.csv"),
            root / "random_forest_baseline_cv_metrics.csv", "5-fold training CV")
     _table(st, read_csv(root / "random_forest_baseline_validation_metrics.csv"),
@@ -841,7 +1078,7 @@ def render_random_forest(st, root):
 
 
 def render_rf_pca(st, root):
-    st.caption("Random Forest + PCA (Hamzah) - read-only. This page never writes these files.")
+    """Show saved Random Forest PCA comparison outputs."""
     _table(st, read_csv(root / "random_forest_pca_comparison.csv"),
            root / "random_forest_pca_comparison.csv", "Original features vs PCA")
     _image(st, root / "random_forest_pca_comparison.png",
@@ -849,8 +1086,9 @@ def render_rf_pca(st, root):
 
 
 def render_analysis(st, root, pca_root):
+    """Show every model's analysis outputs and the train/CV/validation gap table."""
     tabs = st.tabs(["Linear Regression", "LR + PCA", "XGBoost",
-                    "Random Forest (Hamzah)", "RF + PCA (Hamzah)"])
+                    "Random Forest", "RF + PCA"])
     with tabs[0]:
         render_lr(st, root)
     with tabs[1]:
@@ -869,6 +1107,7 @@ def render_analysis(st, root, pca_root):
 
 
 def render_artifacts(st):
+    """Show artifact status and confirmed buttons for training/evaluation commands."""
     st.subheader("Expected artifacts")
     st.dataframe(artifact_status(ARTIFACT_DIR), width="stretch", hide_index=True)
     st.caption(
@@ -876,9 +1115,9 @@ def render_artifacts(st):
         "preprocessor's feature_columns. Stale artifacts are marked in Predict and disabled."
     )
 
-    st.subheader("Owner-only actions")
-    st.caption("These buttons only touch the owner's models. Random Forest is read-only on this page.")
-    st.warning("Hyperparameter tuning can take minutes; it runs on the training split only.")
+    st.subheader("Training and evaluation actions")
+    st.caption("Each button is disabled until its confirmation checkbox is ticked.")
+    st.warning("Commands overwrite existing saved outputs. Tuning can take minutes and runs on the training split only.")
     _run_preprocessor(st)
     _run_command(
         st,
@@ -886,6 +1125,47 @@ def render_artifacts(st):
         [sys.executable, "src/regression/save_linear_artifact.py"],
         "linear_artifact",
         "Confirm training the Linear Regression baseline",
+        warning="Overwrites artifacts/regression_linear_regression.pkl.",
+    )
+    _run_command(
+        st,
+        "Run Linear Regression baseline",
+        [sys.executable, "main.py", "baseline", "--task", "regression", "--model", "linear_regression"],
+        "linear_baseline",
+        "Confirm running Linear Regression baseline",
+        warning="Overwrites existing Linear Regression baseline outputs.",
+    )
+    _run_command(
+        st,
+        "Run Linear Regression evaluation",
+        [sys.executable, "main.py", "evaluate", "--task", "regression", "--model", "linear_regression"],
+        "linear_evaluate",
+        "Confirm running Linear Regression evaluation",
+        warning="Overwrites existing Linear Regression validation outputs.",
+    )
+    _run_command(
+        st,
+        "Run Linear Regression PCA",
+        [sys.executable, "main.py", "pca", "--task", "regression"],
+        "linear_pca",
+        "Confirm running Linear Regression PCA",
+        warning="Overwrites existing Linear Regression PCA outputs.",
+    )
+    _run_command(
+        st,
+        "Run XGBoost baseline",
+        [sys.executable, "main.py", "baseline", "--task", "regression", "--model", "xgboost"],
+        "xgboost_baseline",
+        "Confirm running XGBoost baseline",
+        warning="Overwrites existing XGBoost baseline outputs.",
+    )
+    _run_command(
+        st,
+        "Run XGBoost evaluation",
+        [sys.executable, "main.py", "evaluate", "--task", "regression", "--model", "xgboost"],
+        "xgboost_evaluate",
+        "Confirm running XGBoost evaluation",
+        warning="Overwrites existing XGBoost validation outputs.",
     )
     for model in OWNER_TUNING_MODELS:
         _run_command(
@@ -894,21 +1174,57 @@ def render_artifacts(st):
             [sys.executable, "main.py", "tune", "--task", "regression", "--model", model],
             f"tune_{model}",
             f"Confirm running {MODEL_LABELS[model]} tuning",
-            warning=f"{MODEL_LABELS[model]} tuning can take minutes.",
+            warning=f"{MODEL_LABELS[model]} tuning can take minutes and overwrites existing tuning outputs.",
+        )
+    for key, label, args, confirm, warning in (
+        (
+            "random_forest_baseline",
+            "Run Random Forest baseline",
+            ["baseline", "--task", "regression", "--model", "random_forest"],
+            "Confirm running Random Forest baseline",
+            "Overwrites existing Random Forest baseline outputs.",
+        ),
+        (
+            "random_forest_evaluate",
+            "Run Random Forest evaluation",
+            ["evaluate", "--task", "regression", "--model", "random_forest"],
+            "Confirm running Random Forest evaluation",
+            "Overwrites existing Random Forest validation outputs.",
+        ),
+        (
+            "random_forest_tune",
+            "Run Random Forest tuning",
+            ["tune", "--task", "regression", "--model", "random_forest"],
+            "Confirm running Random Forest tuning",
+            "Random Forest tuning can take minutes and overwrites existing tuning outputs.",
+        ),
+        (
+            "random_forest_pca",
+            "Run Random Forest PCA",
+            ["pca", "--task", "regression", "--model", "random_forest"],
+            "Confirm running Random Forest PCA",
+            "Overwrites existing Random Forest PCA outputs.",
+        ),
+    ):
+        _run_command(
+            st,
+            label,
+            [sys.executable, "main.py", *args],
+            key,
+            confirm,
+            warning=warning,
         )
 
-    st.subheader("Terminal commands for read-only / shared steps")
-    st.markdown("**Unified comparison and locked test evaluation**")
+    st.subheader("Shared comparison command (terminal only)")
     st.code("python main.py compare --task regression")
-    st.markdown("**Random Forest (Hamzah, read-only)**")
-    st.code("python main.py baseline --task regression --model random_forest")
-    st.code("python main.py evaluate --task regression --model random_forest")
-    st.code("python main.py tune --task regression --model random_forest")
-    st.code("python main.py pca --task regression --model random_forest")
-    st.caption("The page does not run these commands and never regenerates Random Forest files.")
+    st.caption(
+        "This command reads the locked test split once to report final metrics, "
+        "so the page only displays it and never runs it."
+    )
 
 
 def render_tuning(st, root):
+    """Show baseline-vs-tuned tables, best parameters, search space and top CV rows."""
     st.markdown(
         "Each model's saved baseline-vs-tuned table, best parameters, search space, "
         "optimisation metric and top 10 CV candidates are read from its own files."
@@ -916,8 +1232,6 @@ def render_tuning(st, root):
     for model in TUNING_MODELS:
         label = MODEL_LABELS[model]
         st.subheader(label)
-        if model == "random_forest":
-            st.caption("Random Forest (Hamzah) - read-only.")
         comparison = tuning_comparison(root, model)
         _table(st, comparison, root / f"{model}_baseline_vs_tuned.csv",
                "Baseline vs tuned")
@@ -931,7 +1245,7 @@ def render_tuning(st, root):
             st.caption(
                 f"Optimisation metric: {best.get('optimisation_metric', '')}; "
                 f"CV folds: {best.get('cv_folds', '')}; "
-                f"method: {best.get('search', best.get('optimiser', ''))}."
+                f"method: {tuning_method(best)}."
             )
             st.markdown("**Best parameters**")
             st.dataframe(best_params_table(best), width="stretch", hide_index=True)
@@ -943,9 +1257,14 @@ def render_tuning(st, root):
 
 
 def _booking_form(st, options):
-    """The 24-field booking form; the four arrival-date fields come from one date input."""
+    """The booking form; the four arrival-date fields come from one constrained date input."""
     with st.form("booking_form"):
-        arrival = st.date_input("Arrival date", value=sample_arrival_date())
+        arrival = st.date_input(
+            "Arrival date",
+            value=sample_arrival_date(),
+            min_value=ARRIVAL_MIN_DATE,
+            max_value=ARRIVAL_MAX_DATE,
+        )
         st.caption("Week number follows the dataset's convention")
         defaults = default_booking(arrival)
         record = {}
@@ -957,23 +1276,38 @@ def _booking_form(st, options):
                 values = list(options[field])
                 position = values.index(str(default)) if str(default) in values else 0
                 record[field] = box.selectbox(field, values, index=position)
-            elif field in {"Agent", "Company"}:
-                record[field] = box.text_input(
-                    field, value=str(default), help=AGENT_COMPANY_HELP
-                )
             else:
+                low, high = NUMERIC_BOUNDS.get(field, (0, 1_000_000))
                 record[field] = box.number_input(
-                    field, min_value=0, max_value=1_000_000, value=int(default), step=1
+                    field,
+                    min_value=low,
+                    max_value=high,
+                    value=int(default),
+                    step=1,
                 )
+        # Form uses only presence; inference drops the raw IDs after deriving flags.
+        has_agent = columns[0].checkbox(
+            "Has agent", value=_presence(defaults["Agent"]), help=AGENT_COMPANY_HELP
+        )
+        has_company = columns[1].checkbox(
+            "Has company", value=_presence(defaults["Company"]), help=AGENT_COMPANY_HELP
+        )
         st.caption(AGENT_COMPANY_HELP)
         submitted = st.form_submit_button("Predict ADR")
     if not submitted:
         return None
     record.update({field: defaults[field] for field in DATE_FIELDS})
+    record["Agent"] = "9" if has_agent else "NULL"
+    record["Company"] = "5" if has_company else "NULL"
+    error = form_validation_error(record)
+    if error:
+        st.error(error)
+        return None
     return record
 
 
 def _predict_error(st, error, model_path):
+    """Show a friendly stale-artifact message for feature-name errors, else the raw error."""
     if "feature names" in str(error).lower():
         status, message = artifact_compatibility(
             model_path, expected_feature_columns(PREPROCESSOR_ARTIFACT)
@@ -1018,6 +1352,7 @@ def _show_selected_model_missing(st):
 
 
 def render_predict(st):
+    """Predict ADR from a chosen saved artifact using the booking form or a CSV upload."""
     preprocessor_path = PREPROCESSOR_ARTIFACT
     if not preprocessor_path.exists():
         st.info(f"not generated yet, run `{command_for_path(preprocessor_path)}`")
@@ -1080,6 +1415,10 @@ def render_predict(st):
         file_name="booking_template.csv",
         mime="text/csv",
     )
+    st.caption(
+        "CSV uploads may provide Agent/Company IDs or HasAgent/HasCompany flags "
+        "(0/1); the two forms are accepted interchangeably."
+    )
     upload = st.file_uploader("Bookings CSV", type=["csv"])
     if upload is None:
         return
@@ -1090,12 +1429,22 @@ def render_predict(st):
         st.code("Check that the file is a valid CSV with a header row and consistent columns.")
         return
     if len(frame) > 20000:
+        # Keep prediction bounded for very large uploads.
         frame = frame.head(20000).copy()
         st.info("Only the first 20,000 rows are predicted.")
     missing = missing_required_columns(frame)
     if missing:
         st.error("Missing required columns: " + ", ".join(missing))
         return
+    range_issues = booking_range_issues(frame)
+    if range_issues:
+        details = "; ".join(
+            f"{label}: {count:,} row(s)" for label, count in range_issues.items()
+        )
+        st.warning(
+            "Some uploaded rows fall outside the training ranges; predictions still run "
+            "but may extrapolate. " + details
+        )
     try:
         result = apply_artifact_labels(
             predict_adr(frame, model_path=choice["path"]), choice["path"]
@@ -1130,7 +1479,30 @@ def render_predict(st):
             st.caption("Metrics computed on the uploaded file; the ADR column is ignored for prediction.")
 
 
+def is_selected_value(value):
+    """True when a comparison table's selected flag marks the chosen model."""
+    return str(value).strip().lower() in {"true", "1", "yes"}
+
+
+def comparison_display(table):
+    """Add a visible Selected marker column when the comparison CSV has a selected column."""
+    out = table.copy()
+    if "selected" in out.columns:
+        mask = out["selected"].map(is_selected_value)
+        # The marker supplements the translucent row highlight for readability.
+        out.insert(0, "Selected", np.where(mask, "✓", ""))
+    return out
+
+
+def highlight_selected_row(row):
+    """Style only the selected row with a translucent green background, keeping text readable."""
+    if "selected" in row.index and is_selected_value(row.get("selected")):
+        return [SELECTED_ROW_STYLE] * len(row)
+    return [""] * len(row)
+
+
 def render_selected(st, root):
+    """Show selection.json's chosen model, final test outputs and full comparison table."""
     root = Path(root)
     chosen = selection(root)
     if chosen is None:
@@ -1167,20 +1539,19 @@ def render_selected(st, root):
             "`python main.py compare --task regression`"
         )
     else:
-        def highlight(row):
-            colour = "#d9ead3" if str(row.get("selected", "")).lower() == "true" else ""
-            return [f"background-color: {colour}" for _ in row]
-        st.dataframe(comparison.style.apply(highlight, axis=1),
-                     width="stretch", hide_index=True)
+        display = comparison_display(comparison)
+        st.dataframe(
+            display.style.apply(highlight_selected_row, axis=1),
+            width="stretch",
+            hide_index=True,
+        )
         _source(st, root / "comparison" / "model_comparison.csv")
     _image(st, root / "comparison" / "model_comparison.png",
            "Model comparison")
 
 
 def render():
-    """Build the page."""
-    import streamlit as st
-
+    """Build the six-tab ADR regression dashboard."""
     st.set_page_config(page_title="ADR regression", layout="wide")
     st.title("ADR regression - Task A / Subteam 1")
     st.caption("City Hotel (H2): predict ADR at booking creation time.")
