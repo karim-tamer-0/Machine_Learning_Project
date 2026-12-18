@@ -1,6 +1,7 @@
-"""Final results for Member A's models (Member A, Milestone 2, T9).
+"""Final results for all six classification models (Member A, Milestone 2, T9).
 
-For Logistic Regression, Gaussian Naive Bayes and XGBoost this writes one report per model
+For Member A's Logistic Regression, Gaussian Naive Bayes and XGBoost, and Member B's Random
+Forest, Decision Tree and MLP, this writes one report per model
 with every metric the specification requires, for the untuned (baseline) and the tuned model:
     1. cross-validation: 5-fold on the TRAINING set, mean and std
     2. validation set: accuracy, precision, recall, F1, ROC-AUC, PR-AUC and the confusion matrix
@@ -10,7 +11,8 @@ cutoff that maximises F1 on the validation set.
 
 Order of use (no leakage):
     - every model is fitted on the training set only; tuned parameters were chosen by CV on
-      the training set (random search: tuning/, or Optuna: tuning_optuna/)
+      the training set (random search: tuning/, or Optuna: tuning_optuna/). With --tuning
+      optuna, a model that has no Optuna run (Member B's) uses its random-search settings
     - the cutoff is chosen on the validation set, never on the test set
     - the model was already selected in T8 without the test set, so the test scores below
       are reported only; they change no choice
@@ -34,10 +36,13 @@ from src.data.eda import BLUE, GRAY, ORANGE, _save, plt
 from src.data.loader import PROJECT_ROOT, load_config
 from src.data.split import get_cv, load_classification_split
 
-# the three models this file reports on, with the name shown in titles
+# the six models this file reports on (Member A's, then Member B's), with the name shown in titles
 MODELS = {"logistic_regression": "Logistic Regression",
           "gaussian_nb": "Gaussian Naive Bayes",
-          "xgboost": "XGBoost"}
+          "xgboost": "XGBoost",
+          "random_forest": "Random Forest",
+          "decision_tree": "Decision Tree",
+          "mlp": "MLP"}
 # the metrics the project description asks for (ROC-AUC and PR-AUC don't depend on the cutoff)
 METRICS = ["accuracy", "precision", "recall", "f1", "roc_auc", "pr_auc"]
 LABELS = {"accuracy": "Accuracy", "precision": "Precision", "recall": "Recall", "f1": "F1-score",
@@ -164,6 +169,10 @@ def evaluate_model(name, config, splits, cv, root, selected_name, tuning="random
     # the tuned settings saved by the tuning step (random search or Optuna)
     folder, method = TUNING_SOURCES[tuning]
     tuning_dir = PROJECT_ROOT / config["classification"]["output_dir"] / folder
+    if not (tuning_dir / f"{name}_best.json").exists():
+        # no Optuna run for this model (Member B's): use its random-search settings
+        folder, method = TUNING_SOURCES["random"]
+        tuning_dir = PROJECT_ROOT / config["classification"]["output_dir"] / folder
     best = json.loads((tuning_dir / f"{name}_best.json").read_text(encoding="utf-8"))["best_params"]
 
     # two pipelines for the same model: library defaults, and the tuned settings
@@ -247,7 +256,7 @@ def run_final_evaluation(model_name="all", tuning="random"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Final results for Member A's classification models")
+    parser = argparse.ArgumentParser(description="Final results for the six classification models")
     parser.add_argument("--model", default="all", choices=["all", *MODELS])
     parser.add_argument("--tuning", default="random", choices=list(TUNING_SOURCES),
                         help="which tuned parameters to use: random search (default) or Optuna")

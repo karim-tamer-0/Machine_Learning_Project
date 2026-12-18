@@ -50,7 +50,7 @@ Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `ba
 ```bash
 python -m src.classification.optuna_tuning                          # Optuna tuning: LR, Gaussian NB, XGBoost
 python -m src.classification.comparison --tuning optuna             # T8: compare all six models, select one
-python -m src.classification.final_evaluation --tuning optuna       # T9: CV, validation and final test results
+python -m src.classification.final_evaluation --tuning optuna       # T9: CV, validation and final test results, all six models
 python -m src.classification.error_analysis                         # T9: feature importance and error analysis
 python -m src.classification.leakage_audit                          # T14: leakage evidence and process checks
 streamlit run app/classification.py                                 # T13: classification page (results + prediction)
