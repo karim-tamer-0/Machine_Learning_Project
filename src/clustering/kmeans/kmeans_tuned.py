@@ -3,10 +3,25 @@ Generic tuned K-Means. K is chosen by the same three-way vote as baseline.
 Optuna tunes initialization settings using two objectives: maximize validation
 Silhouette and minimize validation distortion. Test data is not used for tuning.
 """
-# ----------------------------- SETTINGS -----------------------------
-INPUT_CSV = r"F:\tome_mypreprocessing_totalnights.csv"         # Processed numeric feature matrix
-OUTPUT_DIR = r"F:\theoutputssssss\tome_mypreprocessing_withtotalnights\kmeans_tuned" 
-REFERENCE_CSV = r"F:\tome_mypreprocessing_totalnights_reference.csv"      # Optional: original columns, same rows and order
+from pathlib import Path
+import pandas as pd
+import optuna
+from kmeans_common import *
+
+
+import os
+from dotenv import load_dotenv
+from pathlib import Path
+# ============================== SETTINGS ==============================
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+ENV_PATH = PROJECT_ROOT / ".env"
+load_dotenv(ENV_PATH, override=True)
+INPUT_CSV = os.getenv("output_kg_preprocessing")
+OUTPUT_DIR = os.getenv("kmeans_tuned_output")
+
+REFERENCE_CSV = os.getenv("reference_kg_preprocessing")
+
 REFERENCE_EXCLUDE = []
 RANDOM_STATE = 42
 K_VALUES = range(2, 11)
@@ -18,10 +33,7 @@ MAX_ITER_CHOICES = [300, 500, 800]
 TOL_CHOICES = [1e-4, 1e-3, 1e-2]
 INIT_CHOICES = ["k-means++", "random"]
 # --------------------------------------------------------------------
-from pathlib import Path
-import pandas as pd
-import optuna
-from kmeans_common import *
+
 
 
 def main():

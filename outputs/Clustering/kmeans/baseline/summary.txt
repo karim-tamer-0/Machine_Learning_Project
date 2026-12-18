@@ -1,0 +1,28 @@
+K-MEANS BASELINE
+================
+Rows: 53,055
+Features used: 40
+Constant columns excluded: []
+
+Selected K: 6
+K votes:
+  distortion_elbow: K=5
+  best_silhouette: K=4
+  best_dbi: K=6
+
+Held-out test metrics:
+  Silhouette: 0.1654
+  Davies-Bouldin: 1.5411
+  Distortion: 1.7453
+
+Cluster sizes:
+ cluster  rows  percent
+       0 10050    18.94
+       1  2116     3.99
+       2 11111    20.94
+       3  8501    16.02
+       4  8146    15.35
+       5 13131    24.75
+
+See k_selection.csv and k_selection.png for the K comparison.
+Final full-data profiles are descriptive, not test scores.

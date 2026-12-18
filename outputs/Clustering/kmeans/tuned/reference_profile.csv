@@ -1,0 +1,187 @@
+cluster,feature,typical_value_or_mean
+0,is_canceled,0.3756
+0,lead_time,73.6118
+0,arrival_date_year,2016.3161
+0,arrival_date_month,August
+0,arrival_date_week_number,27.0072
+0,arrival_date_day_of_month,16.1476
+0,stays_in_weekend_nights,0.8965
+0,stays_in_week_nights,2.3744
+0,adults,1.9653
+0,children,1.9813
+0,babies,0.0292
+0,meal,BB       
+0,country,PRT
+0,market_segment,Online TA
+0,distribution_channel,TA/TO
+0,is_repeated_guest,0.0066
+0,previous_cancellations,0.0061
+0,previous_bookings_not_canceled,0.0088
+0,reserved_room_type,F               
+0,assigned_room_type,F               
+0,booking_changes,0.2919
+0,deposit_type,No Deposit     
+0,agent,          9
+0,company,       NULL
+0,days_in_waiting_list,0.038
+0,customer_type,Transient
+0,adr,191.6184
+0,required_car_parking_spaces,0.0749
+0,total_of_special_requests,0.6735
+0,reservation_status,Check-Out
+0,reservation_status_date,2016-08-06
+1,is_canceled,0.1901
+1,lead_time,69.515
+1,arrival_date_year,2016.2928
+1,arrival_date_month,August
+1,arrival_date_week_number,28.1204
+1,arrival_date_day_of_month,15.6568
+1,stays_in_weekend_nights,0.8956
+1,stays_in_week_nights,2.32
+1,adults,2.0322
+1,children,0.1274
+1,babies,0.0222
+1,meal,BB       
+1,country,PRT
+1,market_segment,Online TA
+1,distribution_channel,TA/TO
+1,is_repeated_guest,0.0351
+1,previous_cancellations,0.0377
+1,previous_bookings_not_canceled,0.348
+1,reserved_room_type,A               
+1,assigned_room_type,A               
+1,booking_changes,0.2647
+1,deposit_type,No Deposit     
+1,agent,          9
+1,company,       NULL
+1,days_in_waiting_list,0.0301
+1,customer_type,Transient
+1,adr,120.7417
+1,required_car_parking_spaces,0.0541
+1,total_of_special_requests,2.2307
+1,reservation_status,Check-Out
+1,reservation_status_date,2016-09-13
+2,is_canceled,0.2929
+2,lead_time,44.6674
+2,arrival_date_year,2016.4915
+2,arrival_date_month,March
+2,arrival_date_week_number,10.4477
+2,arrival_date_day_of_month,15.736
+2,stays_in_weekend_nights,0.8613
+2,stays_in_week_nights,2.2635
+2,adults,1.8294
+2,children,0.0365
+2,babies,0.004
+2,meal,BB       
+2,country,PRT
+2,market_segment,Online TA
+2,distribution_channel,TA/TO
+2,is_repeated_guest,0.0367
+2,previous_cancellations,0.0405
+2,previous_bookings_not_canceled,0.1945
+2,reserved_room_type,A               
+2,assigned_room_type,A               
+2,booking_changes,0.2175
+2,deposit_type,No Deposit     
+2,agent,          9
+2,company,       NULL
+2,days_in_waiting_list,0.5878
+2,customer_type,Transient
+2,adr,94.4673
+2,required_car_parking_spaces,0.0347
+2,total_of_special_requests,0.3873
+2,reservation_status,Check-Out
+2,reservation_status_date,2016-02-28
+3,is_canceled,0.2464
+3,lead_time,37.4815
+3,arrival_date_year,2015.5858
+3,arrival_date_month,October
+3,arrival_date_week_number,44.0828
+3,arrival_date_day_of_month,15.5891
+3,stays_in_weekend_nights,0.8081
+3,stays_in_week_nights,2.0881
+3,adults,1.7552
+3,children,0.0314
+3,babies,0.0059
+3,meal,BB       
+3,country,PRT
+3,market_segment,Online TA
+3,distribution_channel,TA/TO
+3,is_repeated_guest,0.052
+3,previous_cancellations,0.0466
+3,previous_bookings_not_canceled,0.1961
+3,reserved_room_type,A               
+3,assigned_room_type,A               
+3,booking_changes,0.2287
+3,deposit_type,No Deposit     
+3,agent,          9
+3,company,       NULL
+3,days_in_waiting_list,1.0573
+3,customer_type,Transient
+3,adr,100.3299
+3,required_car_parking_spaces,0.0322
+3,total_of_special_requests,0.3982
+3,reservation_status,Check-Out
+3,reservation_status_date,2016-09-21
+4,is_canceled,0.448
+4,lead_time,221.9449
+4,arrival_date_year,2016.4076
+4,arrival_date_month,August
+4,arrival_date_week_number,30.6951
+4,arrival_date_day_of_month,16.0848
+4,stays_in_weekend_nights,0.9863
+4,stays_in_week_nights,2.7093
+4,adults,2.0021
+4,children,0.0753
+4,babies,0.0016
+4,meal,BB       
+4,country,PRT
+4,market_segment,Online TA
+4,distribution_channel,TA/TO
+4,is_repeated_guest,0.0024
+4,previous_cancellations,0.0472
+4,previous_bookings_not_canceled,0.0136
+4,reserved_room_type,A               
+4,assigned_room_type,A               
+4,booking_changes,0.2998
+4,deposit_type,No Deposit     
+4,agent,          9
+4,company,       NULL
+4,days_in_waiting_list,4.3976
+4,customer_type,Transient
+4,adr,106.5601
+4,required_car_parking_spaces,0.0239
+4,total_of_special_requests,0.516
+4,reservation_status,Check-Out
+4,reservation_status_date,2015-10-21
+5,is_canceled,0.3143
+5,lead_time,53.5831
+5,arrival_date_year,2016.3829
+5,arrival_date_month,May
+5,arrival_date_week_number,26.2731
+5,arrival_date_day_of_month,15.6803
+5,stays_in_weekend_nights,0.831
+5,stays_in_week_nights,2.0823
+5,adults,1.876
+5,children,0.0463
+5,babies,0.0028
+5,meal,BB       
+5,country,PRT
+5,market_segment,Online TA
+5,distribution_channel,TA/TO
+5,is_repeated_guest,0.0297
+5,previous_cancellations,0.0189
+5,previous_bookings_not_canceled,0.2292
+5,reserved_room_type,A               
+5,assigned_room_type,A               
+5,booking_changes,0.2136
+5,deposit_type,No Deposit     
+5,agent,          9
+5,company,       NULL
+5,days_in_waiting_list,0.0444
+5,customer_type,Transient
+5,adr,122.3781
+5,required_car_parking_spaces,0.0297
+5,total_of_special_requests,0.4264
+5,reservation_status,Check-Out
+5,reservation_status_date,2016-06-24

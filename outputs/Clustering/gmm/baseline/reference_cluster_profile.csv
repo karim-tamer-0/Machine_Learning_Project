@@ -1,0 +1,32 @@
+,0,1,2,3,4,5,6,7,8
+is_canceled,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+lead_time,58.0,30.0,64.0,82.0,40.0,20.5,5.0,53.0,15.0
+arrival_date_year,2016.0,2016.0,2016.0,2016.0,2015.0,2016.0,2016.0,2016.0,2016.0
+arrival_date_month,August,May,August,August,October,October,November,September,August
+arrival_date_week_number,26.0,25.0,26.0,30.0,36.0,38.0,28.0,27.0,27.0
+arrival_date_day_of_month,15.0,16.0,16.0,17.0,16.0,18.0,16.0,17.0,15.0
+stays_in_weekend_nights,1.0,1.0,1.0,1.0,1.0,0.0,0.0,1.0,0.0
+stays_in_week_nights,2.0,2.0,2.0,2.0,2.0,1.0,1.0,2.0,2.0
+adults,2.0,2.0,2.0,2.0,2.0,2.0,1.0,1.0,2.0
+children,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+babies,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+meal,SC       ,SC       ,BB       ,BB       ,BB       ,BB       ,BB       ,BB       ,BB       
+country,FRA,PRT,PRT,PRT,PRT,PRT,PRT,PRT,PRT
+market_segment,Online TA,Online TA,Online TA,Online TA,Online TA,Offline TA/TO,Corporate,Groups,Direct
+distribution_channel,TA/TO,TA/TO,TA/TO,TA/TO,TA/TO,TA/TO,Corporate,TA/TO,Direct
+is_repeated_guest,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+previous_cancellations,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+previous_bookings_not_canceled,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+reserved_room_type,A               ,A               ,A               ,B               ,A               ,A               ,A               ,A               ,A               
+assigned_room_type,A               ,A               ,A               ,B               ,A               ,A               ,A               ,A               ,A               
+booking_changes,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+deposit_type,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     
+agent,          9,          9,          9,          9,          9,         28,       NULL,          1,         14
+company,       NULL,       NULL,       NULL,       NULL,       NULL,       NULL,         40,       NULL,       NULL
+days_in_waiting_list,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+customer_type,Transient,Transient,Transient,Transient,Contract,Group,Transient,Transient-Party,Transient
+adr,99.0,94.5,113.39,86.75,103.5,85.0,79.0,80.125,109.65
+required_car_parking_spaces,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+total_of_special_requests,1.0,1.0,1.0,1.0,1.0,0.0,0.0,0.0,0.0
+reservation_status,Check-Out,Check-Out,Check-Out,Check-Out,Check-Out,Check-Out,Check-Out,Check-Out,Check-Out
+reservation_status_date,2017-03-31,2016-02-14,2016-02-28,2016-07-16,2015-10-21,2015-10-24,2016-11-23,2015-09-30,2017-07-13

@@ -1,0 +1,32 @@
+,0,1,2,3,4,5
+is_canceled,0.0,0.0,0.0,0.0,0.0,1.0
+lead_time,65.0,67.0,53.0,64.0,9.0,198.0
+arrival_date_year,2016.0,2016.0,2016.0,2016.0,2016.0,2016.0
+arrival_date_month,September,October,August,August,August,September
+arrival_date_week_number,30.0,29.0,27.0,26.0,27.0,26.0
+arrival_date_day_of_month,18.0,16.0,15.0,16.0,16.0,17.0
+stays_in_weekend_nights,1.0,1.0,1.0,1.0,0.0,0.0
+stays_in_week_nights,2.0,2.0,2.0,2.0,1.0,2.0
+adults,2.0,2.0,2.0,2.0,2.0,2.0
+children,0.0,0.0,0.0,0.0,0.0,0.0
+babies,0.0,0.0,0.0,0.0,0.0,0.0
+meal,BB       ,BB       ,BB       ,BB       ,BB       ,BB       
+country,PRT,PRT,PRT,FRA,PRT,PRT
+market_segment,Groups,Offline TA/TO,Online TA,Online TA,Direct,Groups
+distribution_channel,TA/TO,TA/TO,TA/TO,TA/TO,Direct,TA/TO
+is_repeated_guest,0.0,0.0,0.0,0.0,0.0,0.0
+previous_cancellations,0.0,0.0,0.0,0.0,0.0,0.0
+previous_bookings_not_canceled,0.0,0.0,0.0,0.0,0.0,0.0
+reserved_room_type,A               ,A               ,A               ,D               ,A               ,A               
+assigned_room_type,A               ,A               ,A               ,D               ,A               ,A               
+booking_changes,0.0,0.0,0.0,0.0,0.0,0.0
+deposit_type,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,No Deposit     ,Non Refund     
+agent,          1,         28,          9,          9,       NULL,          1
+company,       NULL,       NULL,       NULL,       NULL,       NULL,       NULL
+days_in_waiting_list,0.0,0.0,0.0,0.0,0.0,0.0
+customer_type,Transient-Party,Transient,Transient,Transient,Transient,Transient
+adr,75.0,83.4,103.5,142.2,98.0,90.0
+required_car_parking_spaces,0.0,0.0,0.0,0.0,0.0,0.0
+total_of_special_requests,0.0,0.0,1.0,1.0,0.0,0.0
+reservation_status,Check-Out,Check-Out,Check-Out,Check-Out,Check-Out,Canceled
+reservation_status_date,2015-09-30,2016-06-26,2016-08-18,2016-09-23,2016-09-21,2015-10-21

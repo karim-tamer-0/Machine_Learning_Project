@@ -1,0 +1,9 @@
+Rows: 53,055
+Features: 40
+Clusters: 9
+Covariance: full
+Test silhouette: 0.1590
+Test Davies-Bouldin: 1.8252
+Test Calinski-Harabasz: 358.44
+
+See cluster_sizes.csv and clusters_pca.png for the clustering overview.

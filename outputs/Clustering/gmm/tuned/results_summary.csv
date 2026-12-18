@@ -1,0 +1,2 @@
+selected_by,validation_average_log_likelihood,validation_silhouette,n_components,covariance_type,reg_covar,n_init,init_params,silhouette,davies_bouldin,calinski_harabasz
+Pareto front; highest validation average log-likelihood,69.91171682792168,0.12653488751994582,6,full,4.1112232891982004e-06,1,kmeans,0.12131688918974956,1.9795649489921925,329.2875433143296

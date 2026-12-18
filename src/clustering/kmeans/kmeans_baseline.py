@@ -2,10 +2,25 @@
 Generic K-Means baseline. Select K by voting across distortion elbow,
 validation Silhouette and validation Davies-Bouldin.
 """
-# ----------------------------- SETTINGS -----------------------------
-INPUT_CSV = r"F:\tome_mypreprocessing_totalnights.csv"         # Processed numeric feature matrix
-OUTPUT_DIR = r"F:\theoutputssssss\tome_mypreprocessing_withtotalnights\kmeans_baseline"
-REFERENCE_CSV = r"F:\tome_mypreprocessing_totalnights_reference.csv"      # Optional: original columns, same rows and order
+
+from pathlib import Path
+import pandas as pd
+from kmeans_common import *
+
+import os
+from dotenv import load_dotenv
+from pathlib import Path
+# ============================== SETTINGS ==============================
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+ENV_PATH = PROJECT_ROOT / ".env"
+load_dotenv(ENV_PATH, override=True)
+INPUT_CSV = os.getenv("output_kg_preprocessing")
+OUTPUT_DIR = os.getenv("kmeans_baseline_output")
+
+REFERENCE_CSV = os.getenv("reference_kg_preprocessing")
+
+
 REFERENCE_EXCLUDE = []   # Optional reference columns to omit from profiles.
 RANDOM_STATE = 42
 K_VALUES = range(2, 11)
@@ -15,9 +30,7 @@ TOL = 1e-4
 SILHOUETTE_SAMPLE_SIZE = 5000
 SCALE_NON_BINARY = False
 # --------------------------------------------------------------------
-from pathlib import Path
-import pandas as pd
-from kmeans_common import *
+
 
 
 def main():

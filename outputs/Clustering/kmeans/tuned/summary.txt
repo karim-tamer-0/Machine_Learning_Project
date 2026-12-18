@@ -1,0 +1,31 @@
+K-MEANS TUNED
+=============
+Rows: 53,055
+Features used: 40
+Constant columns excluded: []
+
+Selected K: 6
+K votes:
+  distortion_elbow: K=5
+  best_silhouette: K=4
+  best_dbi: K=6
+
+Selected parameters: {'init': 'random', 'n_init': 20, 'max_iter': 300, 'tol': 0.001}
+Valid Optuna trials: 40
+
+Held-out test comparison:
+   model  silhouette      dbi  distortion
+baseline    0.165439 1.541126    1.745302
+   tuned    0.168731 1.516572    1.749830
+
+Cluster sizes:
+ cluster  rows  percent
+       0  1816     3.42
+       1  8115    15.30
+       2 12782    24.09
+       3  9482    17.87
+       4  8170    15.40
+       5 12690    23.92
+
+See k_selection.csv, test_comparison.csv and graphs.
+Final full-data profiles are descriptive, not test scores.

@@ -1,9 +1,25 @@
 """Generic multi-objective GMM tuning. Requires optuna."""
 
+import warnings
+import numpy as np
+import pandas as pd
+import optuna
+from sklearn.mixture import GaussianMixture
+from gmm_common import load_data, FeatureScaler, evaluate, save_outputs, split_indices
+
+import os
+from dotenv import load_dotenv
+from pathlib import Path
 # ============================== SETTINGS ==============================
-INPUT_CSV = r"F:\tome_mypreprocessing_totalnights.csv"         # Processed numeric feature matrix
-REFERENCE_CSV = r"F:\tome_mypreprocessing_totalnights_reference.csv"      # Optional: original columns, same rows and order
-OUTPUT_DIR = r"F:\theoutputssssss\tome_mypreprocessing_withtotalnights\gmm_tuned"    
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+ENV_PATH = PROJECT_ROOT / ".env"
+load_dotenv(ENV_PATH, override=True)
+INPUT_CSV = os.getenv("output_kg_preprocessing")
+OUTPUT_DIR = os.getenv("gmm_tuned_output")
+
+REFERENCE_CSV = os.getenv("reference_kg_preprocessing")
+
 
 RANDOM_STATE = 42
 TEST_FRACTION = 0.20
@@ -15,14 +31,6 @@ MIN_COMPONENT_PERCENT = 0.5
 SCALE_NON_BINARY = True
 METRIC_SAMPLE_SIZE = 5000
 # ======================================================================
-
-import warnings
-import numpy as np
-import pandas as pd
-import optuna
-from sklearn.mixture import GaussianMixture
-from gmm_common import load_data, FeatureScaler, evaluate, save_outputs, split_indices
-
 
 def main():
     X, feature_names, reference = load_data(INPUT_CSV, REFERENCE_CSV)

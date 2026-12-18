@@ -1,0 +1,2 @@
+selected_by,validation_average_log_likelihood,BIC_train,components,covariance,silhouette,davies_bouldin,calinski_harabasz
+highest validation average log-likelihood,73.57028558437507,-5123930.496628438,9,full,0.15901404667680122,1.8251783263440184,358.44388874331634

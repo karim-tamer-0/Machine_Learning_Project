@@ -22,6 +22,8 @@ IMPORTANT:
 import os
 import re
 import calendar
+from dotenv import load_dotenv
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -31,15 +33,18 @@ from sklearn.preprocessing import RobustScaler
 # =============================================================================
 # 1. PATHS AND SETTINGS
 # =============================================================================
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
-INPUT_PATH = r"F:\College\3rd Year (Junior)\Semester 5\Introduction to Machine Learning CSE382\ML Project\Repo\Machine_Learning_Project\data\H2.csv"
-
+# Explicitly load .env from project root
+ENV_PATH = PROJECT_ROOT / ".env"
+load_dotenv(ENV_PATH, override=True)
+INPUT_PATH = os.getenv("H2_original_dataset")
 # Main output: numerical feature matrix for clustering models.
-OUTPUT_PATH = r"F:\College\3rd Year (Junior)\Semester 5\Introduction to Machine Learning CSE382\ML Project\Repo\Machine_Learning_Project\outputs\Clustering\kg_preprocessing.csv"
+OUTPUT_PATH = os.getenv("output_kg_preprocessing")
 
 # Reference output: original, readable booking information aligned row-by-row
 # with OUTPUT_PATH. Use this in the model's REFERENCE_CSV variable.
-REFERENCE_PATH = r"F:\College\3rd Year (Junior)\Semester 5\Introduction to Machine Learning CSE382\ML Project\Repo\Machine_Learning_Project\outputs\Clustering\kg_preprocessing_reference.csv"
+REFERENCE_PATH = os.getenv("reference_kg_preprocessing")
 
 TOP_N_COUNTRIES = 15
 RARE_CAT_MIN_FRAC = 0.01
