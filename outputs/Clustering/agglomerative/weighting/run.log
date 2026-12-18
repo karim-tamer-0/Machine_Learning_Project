@@ -1,0 +1,36 @@
+2026-12-18 04:20:21,992 INFO Agglomerative five-seed stability started
+2026-12-18 04:20:21,993 INFO Spec commit SHA: 0423de97b3a960493b2dfaee135e104876f6e0cb
+2026-12-18 04:20:21,993 INFO Caveats: Full-panel ARI is slightly optimistic because non-42 training draws overlap the seed-42 reference panel R (about 2,000 rows each). Overlap correction uses U_s = R \ S_s for each s=43..46; it is a partial correction because rows used by other non-42 draws may remain.
+2026-12-18 04:20:23,692 INFO Stability norm_based/main seed 43: pdist(euclidean) on 10000 rows
+2026-12-18 04:20:27,309 INFO Stability norm_based/main seed 43 config ward_euclidean: linkage tree built in 3.616 s
+2026-12-18 04:20:28,959 INFO Stability norm_based/main seed 44: pdist(euclidean) on 10000 rows
+2026-12-18 04:20:32,433 INFO Stability norm_based/main seed 44 config ward_euclidean: linkage tree built in 3.474 s
+2026-12-18 04:20:33,483 INFO Stability norm_based/main seed 45: pdist(euclidean) on 10000 rows
+2026-12-18 04:20:35,992 INFO Stability norm_based/main seed 45 config ward_euclidean: linkage tree built in 2.509 s
+2026-12-18 04:20:37,515 INFO Stability norm_based/main seed 46: pdist(euclidean) on 10000 rows
+2026-12-18 04:20:41,014 INFO Stability norm_based/main seed 46 config ward_euclidean: linkage tree built in 3.499 s
+2026-12-18 04:20:44,672 INFO Stability variance_matched/main seed 43: pdist(manhattan) on 10000 rows
+2026-12-18 04:20:48,006 INFO Stability variance_matched/main seed 43 config complete_manhattan: linkage tree built in 3.334 s
+2026-12-18 04:20:48,808 INFO Stability variance_matched/main seed 43: pdist(euclidean) on 10000 rows
+2026-12-18 04:20:52,794 INFO Stability variance_matched/main seed 43 config ward_euclidean: linkage tree built in 3.986 s
+2026-12-18 04:20:53,714 INFO Stability variance_matched/main seed 44: pdist(manhattan) on 10000 rows
+2026-12-18 04:20:57,278 INFO Stability variance_matched/main seed 44 config complete_manhattan: linkage tree built in 3.565 s
+2026-12-18 04:20:58,102 INFO Stability variance_matched/main seed 44: pdist(euclidean) on 10000 rows
+2026-12-18 04:21:01,626 INFO Stability variance_matched/main seed 44 config ward_euclidean: linkage tree built in 3.524 s
+2026-12-18 04:21:02,535 INFO Stability variance_matched/main seed 45: pdist(manhattan) on 10000 rows
+2026-12-18 04:21:05,812 INFO Stability variance_matched/main seed 45 config complete_manhattan: linkage tree built in 3.278 s
+2026-12-18 04:21:06,635 INFO Stability variance_matched/main seed 45: pdist(euclidean) on 10000 rows
+2026-12-18 04:21:10,370 INFO Stability variance_matched/main seed 45 config ward_euclidean: linkage tree built in 3.734 s
+2026-12-18 04:21:11,270 INFO Stability variance_matched/main seed 46: pdist(manhattan) on 10000 rows
+2026-12-18 04:21:14,581 INFO Stability variance_matched/main seed 46 config complete_manhattan: linkage tree built in 3.311 s
+2026-12-18 04:21:15,405 INFO Stability variance_matched/main seed 46: pdist(euclidean) on 10000 rows
+2026-12-18 04:21:19,119 INFO Stability variance_matched/main seed 46 config ward_euclidean: linkage tree built in 3.714 s
+2026-12-18 04:21:20,446 INFO Stability summary:
+       weighting model_role          config_id  k  full_mean  corrected_macro_mean  full_minus_corrected
+      norm_based      tuned     ward_euclidean  3   0.723609              0.722641              0.000967
+      norm_based     anchor     ward_euclidean  8   0.631962              0.632136             -0.000174
+variance_matched      tuned complete_manhattan  4   0.437938              0.437772              0.000166
+variance_matched     anchor     ward_euclidean  8   0.708550              0.707684              0.000867
+2026-12-18 04:21:20,449 INFO Weighting decision: selected=variance_matched path=interpretability_invoked invoked=True reasons=['stability_comparisons_conflict']
+2026-12-18 04:21:20,455 INFO ADR check: selected=variance_matched triggered=False final_artifact_set=with_adr per_weighting={'norm_based': {'contribution_adr': 0.26023559177408245, 'ari_main_no_adr': 0.22450855901877115, 'both': False, 'triggers': False}, 'variance_matched': {'contribution_adr': 0.11796809470826863, 'ari_main_no_adr': 0.46544597426846274, 'both': False, 'triggers': False}}
+2026-12-18 04:21:20,456 INFO Stability + weighting decision + ADR check completed in 58.53 s

@@ -1,0 +1,9 @@
+2026-12-18 04:21:54,955 INFO Agglomerative final stage started
+2026-12-18 04:21:54,956 INFO Spec commit SHA: 0423de97b3a960493b2dfaee135e104876f6e0cb
+2026-12-18 04:21:54,956 INFO Preprocessing metadata sha256=ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20
+2026-12-18 04:21:54,956 INFO ADR check: selected_weighting=variance_matched triggered=False final_artifact_set=with_adr
+2026-12-18 04:21:55,814 INFO Loaded deployed_grid_tree tree from C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\complete_manhattan_Z.npy; cut k=4 in 0.8224 s (amortized 0.8224 s)
+2026-12-18 04:21:55,834 INFO Nearest-center agreement on seed-42 sample: ARI=0.729636, matching=9016/10000 (0.901600)
+2026-12-18 04:21:59,381 INFO Final sample metrics: silhouette=0.177420 (manhattan), db=2.361495, ch=1044.478881, min_share=0.1103, valid=True
+2026-12-18 04:21:59,556 INFO Assigned 49859 full rows by nearest centers (coordinate_median); cluster sizes={'0': 21998, '1': 13244, '2': 5343, '3': 9274}; min_share=0.1072
+2026-12-18 04:22:00,683 INFO Final stage completed in 5.81 s; outputs under C:\Asser\Machine learning project\Machine_Learning_Project\outputs\Clustering\agglomerative\final

@@ -1,14 +1,20 @@
-"""Agglomerative checkpoint orchestrator: baseline + grid search + comparison.
+"""Agglomerative pipeline orchestrator: baseline through final artifacts.
 
-The heavy lifting lives in two separate entrypoints that mirror the team's
+The heavy lifting lives in separate entrypoints that mirror the team's
 per-algorithm baseline files:
 
 - ``src/clustering/agglomerative_baseline.py`` runs the fixed Ward/Euclidean/k=8
   baseline per weighting.
 - ``src/clustering/agglomerative_tuned.py`` runs the explicit grid search and
   selects the tuned configuration per weighting.
+- ``src/clustering/agglomerative_ablations.py`` runs the representation ablations.
+- ``src/clustering/agglomerative_diagnostics.py`` runs block diagnostics and the
+  interpretability checklist.
+- ``src/clustering/agglomerative_stability.py`` runs five-seed stability, the
+  weighting decision and the ADR-dominance check.
+- ``src/clustering/agglomerative_final.py`` writes the final artifact set.
 
-This module can run both stages and combine them, or combine existing stage
+This module can run selected stages or combine existing baseline/grid-search
 outputs without refitting (``--combine-only``). It writes the shared
 ``comparison/baseline_vs_tuned.csv`` table plus top-level run metadata/log.
 
@@ -16,6 +22,8 @@ Run from the project root:
 
     python -m src.clustering.agglomerative_pipeline
     python -m src.clustering.agglomerative_pipeline --combine-only
+    python -m src.clustering.agglomerative_pipeline --from-stage ablations
+    python -m src.clustering.agglomerative_pipeline --only-stage final
 """
 
 from __future__ import annotations
@@ -28,10 +36,23 @@ from typing import Any
 
 import pandas as pd
 
+from src.clustering import agglomerative_ablations as ablations_stage
 from src.clustering import agglomerative_baseline as baseline_stage
 from src.clustering import agglomerative_common as common
 from src.clustering import agglomerative_core as core
+from src.clustering import agglomerative_diagnostics as diagnostics_stage
+from src.clustering import agglomerative_final as final_stage
+from src.clustering import agglomerative_stability as stability_stage
 from src.clustering import agglomerative_tuned as tuned_stage
+
+STAGE_ORDER = [
+    "baseline",
+    "grid_search",
+    "ablations",
+    "diagnostics",
+    "stability",
+    "final",
+]
 
 
 def _display_path(path: Path) -> str:
@@ -245,45 +266,332 @@ def combine_existing(
     }
 
 
+def _baseline_grid_outputs_exist(output_dir: Path) -> bool:
+    return (output_dir / "baseline" / "baseline_metrics.csv").exists() and (
+        output_dir / "grid_search" / "tuned_metrics.csv"
+    ).exists()
+
+
+def _write_full_run_metadata(
+    output_dir: Path,
+    combined: dict[str, Any],
+    *,
+    stages_run: list[str],
+    stage_timings: dict[str, float],
+    stage_results: dict[str, Any],
+    total_elapsed: float,
+) -> dict[str, Any]:
+    """Update the top-level metadata/log with all stages that ran."""
+    metadata_path = output_dir / "run_metadata.json"
+    if metadata_path.exists():
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    else:
+        metadata = dict(combined.get("metadata", {}))
+
+    metadata["stage"] = "full_pipeline" if len(stages_run) > 1 else f"{stages_run[0]}_stage"
+    metadata["mode"] = "full_run"
+    metadata["stages_run"] = list(stages_run)
+    metadata["finished_utc"] = common.utc_now()
+    metadata["stage_elapsed_seconds"] = float(total_elapsed)
+    timings = dict(metadata.get("stage_timings_seconds") or {})
+    timings.update({k: float(v) for k, v in stage_timings.items()})
+    metadata["stage_timings_seconds"] = timings
+
+    stages = dict(metadata.get("stages") or {})
+    if "baseline" in stage_results:
+        stages["baseline"] = {
+            "module": "src.clustering.agglomerative_baseline",
+            "outputs_dir": _display_path(output_dir / "baseline"),
+            "run_log": _display_path(output_dir / "baseline" / "run.log"),
+            "run_metadata": _display_path(output_dir / "baseline" / "run_metadata.json"),
+        }
+    if "grid_search" in stage_results:
+        stages["grid_search"] = {
+            "module": "src.clustering.agglomerative_tuned",
+            "outputs_dir": _display_path(output_dir / "grid_search"),
+            "run_log": _display_path(output_dir / "grid_search" / "run.log"),
+            "run_metadata": _display_path(output_dir / "grid_search" / "run_metadata.json"),
+        }
+    if "ablations" in stage_results:
+        stages["ablations"] = {
+            "module": "src.clustering.agglomerative_ablations",
+            "outputs_dir": _display_path(output_dir / "ablations"),
+            "run_log": _display_path(output_dir / "ablations" / "run.log"),
+            "run_metadata": _display_path(output_dir / "ablations" / "run_metadata.json"),
+            "outputs": {
+                "ablation_results": _display_path(
+                    output_dir / "ablations" / "ablation_results.csv"
+                )
+            },
+        }
+    if "diagnostics" in stage_results:
+        stages["diagnostics"] = {
+            "module": "src.clustering.agglomerative_diagnostics",
+            "outputs_dir": _display_path(output_dir / "block_diagnostics"),
+            "run_log": _display_path(output_dir / "interpretability" / "run.log"),
+            "run_metadata": _display_path(
+                output_dir / "interpretability" / "run_metadata.json"
+            ),
+            "outputs": {
+                "block_diagnostics": _display_path(
+                    output_dir / "block_diagnostics" / "block_diagnostics.csv"
+                ),
+                "interpretability_checks": _display_path(
+                    output_dir / "interpretability" / "interpretability_checks.csv"
+                ),
+                "interpretability_summary": _display_path(
+                    output_dir / "interpretability" / "interpretability_summary.json"
+                ),
+            },
+        }
+    if "stability" in stage_results:
+        stages["stability"] = {
+            "module": "src.clustering.agglomerative_stability",
+            "outputs_dir": _display_path(output_dir / "weighting"),
+            "run_log": _display_path(output_dir / "weighting" / "run.log"),
+            "run_metadata": _display_path(output_dir / "weighting" / "run_metadata.json"),
+            "outputs": {
+                "stability_summary": _display_path(
+                    output_dir / "weighting" / "stability_summary.csv"
+                ),
+                "weighting_decision": _display_path(
+                    output_dir / "weighting" / "weighting_decision.json"
+                ),
+                "adr_check": _display_path(
+                    output_dir / "adr_dominance" / "adr_check.json"
+                ),
+            },
+        }
+    if "final" in stage_results:
+        final_result = stage_results["final"]
+        final_summary = final_result.get("summary", {})
+        final_dir = final_summary.get("outputs", {}).get("final_dir", "")
+        stages["final"] = {
+            "module": "src.clustering.agglomerative_final",
+            "outputs_dir": final_dir,
+            "run_log": final_summary.get("outputs", {}).get("run_log"),
+            "run_metadata": final_summary.get("outputs", {}).get("run_metadata"),
+            "artifact_set": final_summary.get("artifact_set"),
+            "selected_weighting": final_summary.get("selected_weighting"),
+        }
+    metadata["stages"] = stages
+
+    outputs = dict(metadata.get("outputs") or {})
+    outputs.update(
+        {
+            "ablations_dir": _display_path(output_dir / "ablations"),
+            "block_diagnostics_dir": _display_path(output_dir / "block_diagnostics"),
+            "interpretability_dir": _display_path(output_dir / "interpretability"),
+            "weighting_dir": _display_path(output_dir / "weighting"),
+            "adr_dominance_dir": _display_path(output_dir / "adr_dominance"),
+            "figures_dir": _display_path(output_dir / "figures"),
+        }
+    )
+    if "final" in stage_results:
+        final_summary = stage_results["final"].get("summary", {})
+        outputs["final_dir"] = final_summary.get("outputs", {}).get("final_dir")
+        outputs["final_metrics"] = final_summary.get("outputs", {}).get(
+            "final_metrics"
+        )
+        outputs["run_notes"] = final_summary.get("outputs", {}).get("run_notes")
+    metadata["outputs"] = outputs
+
+    if "stability" in stage_results:
+        decision = stage_results["stability"]["decision"]
+        adr = stage_results["stability"]["adr_check"]
+        metadata["weighting_decision"] = {
+            "selected_weighting": decision["selected_weighting"],
+            "decision_path": decision["decision_path"],
+            "invocation_reasons": decision["invocation_reasons"],
+            "interpretability_invoked": decision["interpretability"]["invoked"],
+            "final_tie_default_used": decision["final_tie_default_used"],
+        }
+        metadata["adr_check"] = {
+            "adr_rule_triggered": adr["adr_rule_triggered"],
+            "final_artifact_set": adr["final_artifact_set"],
+            "selected_weighting": adr["selected_weighting"],
+        }
+    if "final" in stage_results:
+        final_summary = stage_results["final"].get("summary", {})
+        metadata["final_artifact_set"] = final_summary.get("artifact_set")
+        metadata["selected_weighting"] = final_summary.get("selected_weighting")
+        metadata["final_config"] = final_summary.get("config")
+        if "weighting_decision" not in metadata:
+            metadata["weighting_decision"] = final_summary.get("weighting_decision")
+        if "adr_check" not in metadata:
+            metadata["adr_check"] = final_summary.get("adr_check")
+    elif "weighting_decision" not in metadata:
+        decision_path = output_dir / "weighting" / "weighting_decision.json"
+        adr_path = output_dir / "adr_dominance" / "adr_check.json"
+        if decision_path.exists():
+            metadata["weighting_decision"] = json.loads(
+                decision_path.read_text(encoding="utf-8")
+            )
+        if adr_path.exists():
+            metadata["adr_check"] = json.loads(adr_path.read_text(encoding="utf-8"))
+
+    metadata_path.write_text(
+        json.dumps(common.json_safe(metadata), indent=2), encoding="utf-8"
+    )
+    return metadata
+
+
 def run_pipeline(
     output_dir: Path = common.MODEL_OUTPUT_DIR,
     artifact_dir: Path = common.MODEL_ARTIFACT_DIR,
     preprocessing_dir: Path = common.PREPROCESSING_OUTPUT_DIR,
     *,
     combine_only: bool = False,
+    from_stage: str = "baseline",
+    only_stage: str | None = None,
 ) -> dict[str, Any]:
-    """Run baseline + grid search stages (unless combine_only), then combine."""
+    """Run selected stages (unless combine_only), then combine and record them."""
+    output_dir = Path(output_dir)
+    artifact_dir = Path(artifact_dir)
+    preprocessing_dir = Path(preprocessing_dir)
+    if only_stage is not None and only_stage not in STAGE_ORDER:
+        raise ValueError(
+            f"Unknown stage {only_stage!r}; choose from {STAGE_ORDER}"
+        )
+    if from_stage not in STAGE_ORDER:
+        raise ValueError(
+            f"Unknown stage {from_stage!r}; choose from {STAGE_ORDER}"
+        )
+
+    if combine_only:
+        return combine_existing(
+            output_dir=output_dir,
+            artifact_dir=artifact_dir,
+            preprocessing_dir=preprocessing_dir,
+            run_stages=False,
+        )
+
+    if only_stage is not None:
+        stages_run = [only_stage]
+    else:
+        stages_run = STAGE_ORDER[STAGE_ORDER.index(from_stage) :]
+
+    if any(stage in stages_run for stage in ["ablations", "diagnostics", "stability", "final"]):
+        if not _baseline_grid_outputs_exist(output_dir):
+            raise FileNotFoundError(
+                "Downstream stages require existing baseline and grid-search outputs; "
+                "run those stages first or use --from-stage baseline."
+            )
+
+    pipeline_start = time.perf_counter()
     stage_timings: dict[str, float] = {}
-    run_stages = not combine_only
-    if run_stages:
+    stage_results: dict[str, Any] = {}
+
+    if "baseline" in stages_run:
         t0 = time.perf_counter()
-        baseline_stage.run_baseline(
+        stage_results["baseline"] = baseline_stage.run_baseline(
             output_dir=output_dir,
             artifact_dir=artifact_dir,
             preprocessing_dir=preprocessing_dir,
         )
         stage_timings["baseline_seconds"] = float(time.perf_counter() - t0)
 
+    if "grid_search" in stages_run:
         t0 = time.perf_counter()
-        tuned_stage.run_grid_search(
+        stage_results["grid_search"] = tuned_stage.run_grid_search(
             output_dir=output_dir,
             artifact_dir=artifact_dir,
             preprocessing_dir=preprocessing_dir,
         )
         stage_timings["grid_search_seconds"] = float(time.perf_counter() - t0)
 
-    return combine_existing(
-        output_dir=output_dir,
-        artifact_dir=artifact_dir,
-        preprocessing_dir=preprocessing_dir,
-        run_stages=run_stages,
+    combined: dict[str, Any] = {}
+    if _baseline_grid_outputs_exist(output_dir):
+        combined = combine_existing(
+            output_dir=output_dir,
+            artifact_dir=artifact_dir,
+            preprocessing_dir=preprocessing_dir,
+            run_stages=True,
+            stage_timings=stage_timings,
+        )
+
+    if "ablations" in stages_run:
+        t0 = time.perf_counter()
+        stage_results["ablations"] = ablations_stage.run_ablations(
+            output_dir=output_dir,
+            artifact_dir=artifact_dir,
+            preprocessing_dir=preprocessing_dir,
+        )
+        stage_timings["ablations_seconds"] = float(time.perf_counter() - t0)
+
+    if "diagnostics" in stages_run:
+        t0 = time.perf_counter()
+        stage_results["diagnostics"] = diagnostics_stage.run_diagnostics(
+            output_dir=output_dir,
+            artifact_dir=artifact_dir,
+            preprocessing_dir=preprocessing_dir,
+        )
+        stage_timings["diagnostics_seconds"] = float(time.perf_counter() - t0)
+
+    if "stability" in stages_run:
+        t0 = time.perf_counter()
+        stage_results["stability"] = stability_stage.run_stability(
+            output_dir=output_dir,
+            artifact_dir=artifact_dir,
+            preprocessing_dir=preprocessing_dir,
+        )
+        stage_timings["stability_seconds"] = float(time.perf_counter() - t0)
+
+    if "final" in stages_run:
+        t0 = time.perf_counter()
+        stage_results["final"] = final_stage.run_final(
+            output_dir=output_dir,
+            artifact_dir=artifact_dir,
+            preprocessing_dir=preprocessing_dir,
+        )
+        stage_timings["final_seconds"] = float(time.perf_counter() - t0)
+
+    total_elapsed = float(time.perf_counter() - pipeline_start)
+    metadata = _write_full_run_metadata(
+        output_dir,
+        combined,
+        stages_run=stages_run,
         stage_timings=stage_timings,
+        stage_results=stage_results,
+        total_elapsed=total_elapsed,
     )
+
+    logger = common.setup_logger(
+        output_dir / "run.log", logger_name="agglomerative.pipeline", mode="a"
+    )
+    logger.info(
+        "Pipeline stages run: %s; total %.2f s; timings=%s",
+        stages_run,
+        total_elapsed,
+        json.dumps(stage_timings, sort_keys=True),
+    )
+    if "final" in stage_results:
+        final_summary = stage_results["final"]["summary"]
+        logger.info(
+            "Final artifact set: %s; selected weighting: %s; final metrics: %s",
+            final_summary["artifact_set"],
+            final_summary["selected_weighting"],
+            json.dumps(final_summary["metrics"], sort_keys=True),
+        )
+
+    result: dict[str, Any] = dict(combined)
+    result["stage_results"] = stage_results
+    for key in ["ablations", "diagnostics", "stability", "final"]:
+        if key in stage_results:
+            result[key] = stage_results[key]
+    if "baseline" in stage_results and "baseline" not in result:
+        result["baseline"] = stage_results["baseline"]["baseline"]
+    if "grid_search" in stage_results and "grid_search" not in result:
+        result["grid_search"] = stage_results["grid_search"]
+    result["metadata"] = metadata
+    result["stages_run"] = stages_run
+    result["stage_timings_seconds"] = stage_timings
+    return result
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Run or combine the agglomerative baseline and grid-search stages."
+        description="Run or combine the agglomerative pipeline stages."
     )
     parser.add_argument(
         "--output-dir", type=Path, default=common.MODEL_OUTPUT_DIR, help="Model output root."
@@ -305,6 +613,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip fitting; combine existing baseline and grid-search stage outputs.",
     )
+    parser.add_argument(
+        "--from-stage",
+        choices=STAGE_ORDER,
+        default="baseline",
+        help="Run this stage and all later stages (default: baseline).",
+    )
+    parser.add_argument(
+        "--only-stage",
+        choices=STAGE_ORDER,
+        default=None,
+        help="Run only this stage; overrides --from-stage.",
+    )
     args = parser.parse_args(argv)
 
     result = run_pipeline(
@@ -312,29 +632,43 @@ def main(argv: list[str] | None = None) -> int:
         artifact_dir=args.artifact_dir,
         preprocessing_dir=args.preprocessing_dir,
         combine_only=args.combine_only,
+        from_stage=args.from_stage,
+        only_stage=args.only_stage,
     )
-    print("\nBaseline vs tuned comparison (seed-42 Main):")
-    cols = [
-        "weighting",
-        "model_role",
-        "config_id",
-        "k",
-        "silhouette",
-        "davies_bouldin",
-        "calinski_harabasz",
-        "min_cluster_share",
-        "fit_time_seconds",
-        "valid",
-    ]
-    print(result["comparison"][cols].to_string(index=False))
-    print("\nSelected deployed configuration per weighting:")
-    for weighting, selected in result["metadata"]["selected_configs"].items():
+    if "comparison" in result:
+        print("\nBaseline vs tuned comparison (seed-42 Main):")
+        cols = [
+            "weighting",
+            "model_role",
+            "config_id",
+            "k",
+            "silhouette",
+            "davies_bouldin",
+            "calinski_harabasz",
+            "min_cluster_share",
+            "fit_time_seconds",
+            "valid",
+        ]
+        print(result["comparison"][cols].to_string(index=False))
+    if "selection" in result:
+        print("\nSelected deployed configuration per weighting:")
+        for weighting, selected in result["selection"]["per_weighting"].items():
+            print(
+                f"  {weighting}: {selected['config_id']} k={int(selected['k'])} "
+                f"supported_by_merge_heights={selected['supported_by_merge_heights']}"
+            )
+    if "final" in result:
+        summary = result["final"]["summary"]
         print(
-            f"  {weighting}: {selected['config_id']} k={int(selected['k'])} "
-            f"supported_by_merge_heights={selected['supported_by_merge_heights']}"
+            f"\nFinal artifact set: {summary['artifact_set']}; "
+            f"selected weighting: {summary['selected_weighting']}; "
+            f"config: {summary['config']['config_id']} k={summary['config']['k']}"
         )
+        print(f"Final outputs: {summary['outputs']['final_dir']}")
+    print(f"\nStages run: {result.get('stages_run', [])}")
     return 0
 
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

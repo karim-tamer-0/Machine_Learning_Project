@@ -1,0 +1,7 @@
+2026-12-18 04:20:20,084 INFO Agglomerative block diagnostics + interpretability started
+2026-12-18 04:20:20,084 INFO Spec commit SHA: 0423de97b3a960493b2dfaee135e104876f6e0cb
+2026-12-18 04:20:21,702 INFO Block diagnostics norm_based: blocks=12, sum(Contribution)=1.000000000000, Contribution_ADR=0.260236
+2026-12-18 04:20:21,703 INFO Block diagnostics variance_matched: blocks=12, sum(Contribution)=1.000000000000, Contribution_ADR=0.117968
+2026-12-18 04:20:21,871 INFO Interpretability norm_based: passes=True, failing_clusters=0, failing_checks=0, near_duplicate_pairs=[]
+2026-12-18 04:20:21,913 INFO Interpretability variance_matched: passes=True, failing_clusters=0, failing_checks=0, near_duplicate_pairs=[]
+2026-12-18 04:20:21,918 INFO Block diagnostics + interpretability completed in 1.90 s

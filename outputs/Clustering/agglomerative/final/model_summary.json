@@ -1,0 +1,172 @@
+{
+  "stage": "final",
+  "artifact_set": "with_adr",
+  "selected_weighting": "variance_matched",
+  "config": {
+    "config_id": "complete_manhattan",
+    "linkage": "complete",
+    "metric": "manhattan",
+    "k": 4
+  },
+  "representation": "main",
+  "tree_source": "deployed_grid_tree",
+  "tree_path": "artifacts/clustering/agglomerative/linkage/variance_matched/complete_manhattan_Z.npy",
+  "sample": {
+    "n_rows": 10000,
+    "primary_seed": 42,
+    "labels_source": "seed42_tree_cut",
+    "cluster_sizes": {
+      "0": 4591,
+      "1": 2611,
+      "2": 1103,
+      "3": 1695
+    }
+  },
+  "full_assignment": {
+    "n_rows": 49859,
+    "method": "nearest_center_coordinate_median_manhattan",
+    "cluster_sizes": {
+      "0": 21998,
+      "1": 13244,
+      "2": 5343,
+      "3": 9274
+    },
+    "min_cluster_share": 0.10716219739665858,
+    "valid": true
+  },
+  "metrics": {
+    "silhouette": 0.17741972528501648,
+    "silhouette_metric": "manhattan",
+    "silhouette_is_metric_matched": true,
+    "metric_matches_baseline": false,
+    "metric_comparison_note": "Final tuned model uses manhattan silhouette; baseline uses euclidean. Silhouettes are measured in different metrics and are not distance-identical, so they are not a like-for-like improvement. Davies-Bouldin and Calinski-Harabasz are Euclidean-based diagnostics even for the Manhattan model.",
+    "davies_bouldin": 2.36149456591047,
+    "calinski_harabasz": 1044.4788808787382,
+    "sample_min_cluster_share": 0.1103,
+    "sample_valid": true,
+    "baseline": {
+      "config_id": "ward_euclidean",
+      "k": 8,
+      "metric": "euclidean",
+      "silhouette": 0.1261303974376668,
+      "davies_bouldin": 2.1596158059925115,
+      "calinski_harabasz": 778.1865793658013
+    },
+    "delta_vs_baseline": {
+      "silhouette": 0.051289327847349686,
+      "davies_bouldin": 0.20187875991795856,
+      "calinski_harabasz": 266.2923015129369
+    }
+  },
+  "assignment_agreement": {
+    "tree_vs_nearest_ari": 0.7296355085325739,
+    "matching_rows": 9016,
+    "matching_share": 0.9016,
+    "n_rows": 10000,
+    "center_method": "coordinate_median"
+  },
+  "block_diagnostics": {
+    "contribution_adr": 0.11796809470826863,
+    "n_blocks": 12,
+    "contribution_sum": 1.0
+  },
+  "weighting_decision": {
+    "selected_weighting": "variance_matched",
+    "decision_path": "interpretability_invoked",
+    "invocation_reasons": [
+      "stability_comparisons_conflict"
+    ],
+    "interpretability_invoked": true,
+    "final_tie_default_used": true
+  },
+  "adr_check": {
+    "adr_rule_triggered": false,
+    "final_artifact_set": "with_adr",
+    "contribution_adr": 0.11796809470826863,
+    "ari_main_no_adr": 0.46544597426846274,
+    "condition_1": false,
+    "condition_2": true
+  },
+  "interpretability": {
+    "norm_based": {
+      "passes": true,
+      "failing_clusters": 0,
+      "failing_checks": 0
+    },
+    "variance_matched": {
+      "passes": true,
+      "failing_clusters": 0,
+      "failing_checks": 0
+    }
+  },
+  "posthoc": {
+    "table_label": "POST-HOC DESCRIPTIVE ONLY; NOT USED FOR FITTING, TUNING, SCORING, SELECTION, INTERPRETABILITY OR WEIGHTING",
+    "path": "outputs/Clustering/agglomerative/final/posthoc_outcome_summary.csv",
+    "note": "Descriptive summary of an already frozen model; not used for fitting, tuning, scoring, selection, interpretability or weighting."
+  },
+  "figures": {
+    "dendrogram": "outputs/Clustering/agglomerative/figures/dendrogram.png",
+    "pca_2d": "outputs/Clustering/agglomerative/figures/clusters_pca_2d.png",
+    "pc1_explained_variance_ratio": 0.18470043010743448,
+    "pc2_explained_variance_ratio": 0.12930307586970516
+  },
+  "outputs": {
+    "final_dir": "outputs/Clustering/agglomerative/final",
+    "final_metrics": "outputs/Clustering/agglomerative/final/final_metrics.csv",
+    "assignments": "outputs/Clustering/agglomerative/final/assignments.csv",
+    "cluster_profiles": "outputs/Clustering/agglomerative/final/cluster_profiles.csv",
+    "posthoc_outcome_summary": "outputs/Clustering/agglomerative/final/posthoc_outcome_summary.csv",
+    "block_diagnostics": "outputs/Clustering/agglomerative/final/block_diagnostics.csv",
+    "block_variance_table": "outputs/Clustering/agglomerative/final/block_variance_table.csv",
+    "baseline_vs_tuned": "outputs/Clustering/agglomerative/final/baseline_vs_tuned.csv",
+    "per_linkage_best_valid": "outputs/Clustering/agglomerative/final/per_linkage_best_valid.csv",
+    "dendrogram": "outputs/Clustering/agglomerative/figures/dendrogram.png",
+    "clusters_pca_2d": "outputs/Clustering/agglomerative/figures/clusters_pca_2d.png",
+    "run_notes": "outputs/Clustering/agglomerative/final/run_notes.md",
+    "model_summary": "outputs/Clustering/agglomerative/final/model_summary.json",
+    "run_log": "outputs/Clustering/agglomerative/final/run.log",
+    "run_metadata": "outputs/Clustering/agglomerative/final/run_metadata.json"
+  },
+  "artifacts": {
+    "final_artifact_dir": "artifacts/clustering/agglomerative/final/with_adr/variance_matched",
+    "centers": "artifacts/clustering/agglomerative/final/with_adr/variance_matched/centers.csv",
+    "final_bundle": "artifacts/clustering/agglomerative/final/with_adr/variance_matched/final_bundle.joblib",
+    "tree_path": "artifacts/clustering/agglomerative/linkage/variance_matched/complete_manhattan_Z.npy"
+  },
+  "output_files": [
+    "artifacts/clustering/agglomerative/final/with_adr/variance_matched/centers.csv",
+    "artifacts/clustering/agglomerative/final/with_adr/variance_matched/final_bundle.joblib",
+    "outputs/Clustering/agglomerative/figures/clusters_pca_2d.png",
+    "outputs/Clustering/agglomerative/figures/dendrogram.png",
+    "outputs/Clustering/agglomerative/final/assignments.csv",
+    "outputs/Clustering/agglomerative/final/baseline_vs_tuned.csv",
+    "outputs/Clustering/agglomerative/final/block_diagnostics.csv",
+    "outputs/Clustering/agglomerative/final/block_variance_table.csv",
+    "outputs/Clustering/agglomerative/final/cluster_profiles.csv",
+    "outputs/Clustering/agglomerative/final/final_metrics.csv",
+    "outputs/Clustering/agglomerative/final/model_summary.json",
+    "outputs/Clustering/agglomerative/final/per_linkage_best_valid.csv",
+    "outputs/Clustering/agglomerative/final/posthoc_outcome_summary.csv",
+    "outputs/Clustering/agglomerative/final/run.log",
+    "outputs/Clustering/agglomerative/final/run_metadata.json",
+    "outputs/Clustering/agglomerative/final/run_notes.md"
+  ],
+  "provenance": {
+    "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb",
+    "preprocessing_metadata_sha256": "ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20",
+    "preprocessing_final_rows": 49859,
+    "input_sha256": "6796f5b9b2b9e7281662b29730fc2880f8e614107d0d14d09be2ede1a6e605a4"
+  },
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "started_utc": "2026-12-18T02:21:54.844749+00:00",
+  "finished_utc": "2026-12-18T02:22:00.653892+00:00",
+  "stage_elapsed_seconds": 5.809084000007715
+}

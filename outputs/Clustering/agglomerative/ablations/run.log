@@ -1,0 +1,22 @@
+2026-12-18 04:19:08,656 INFO Agglomerative ablations started (frozen deployed configs; no retuning)
+2026-12-18 04:19:08,657 INFO Spec commit SHA: 0423de97b3a960493b2dfaee135e104876f6e0cb
+2026-12-18 04:19:08,657 INFO Preprocessing metadata sha256=ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20
+2026-12-18 04:19:09,396 INFO Weighting norm_based: frozen config ward_euclidean (linkage=ward metric=euclidean k=3); deployed seed-42 labels loaded from C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\norm_based\ward_euclidean_Z.npy
+2026-12-18 04:19:09,420 INFO Weighting norm_based / ablation main: building condensed euclidean distance vector
+2026-12-18 04:19:17,222 INFO Weighting norm_based / ablation main: silhouette=0.135542 (metric=euclidean), db=2.178051, ch=1695.252176, min_share=0.2530, ARI_vs_main=1.000000, sklearn_fit=3.823s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:19:17,253 INFO Weighting norm_based / ablation no_adr: building condensed euclidean distance vector
+2026-12-18 04:19:26,708 INFO Weighting norm_based / ablation no_adr: silhouette=0.159505 (metric=euclidean), db=1.989683, ch=2130.025381, min_share=0.1864, ARI_vs_main=0.224509, sklearn_fit=3.499s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:19:26,732 INFO Weighting norm_based / ablation no_customer_type: building condensed euclidean distance vector
+2026-12-18 04:19:35,867 INFO Weighting norm_based / ablation no_customer_type: silhouette=0.159273 (metric=euclidean), db=1.994327, ch=1878.119717, min_share=0.2653, ARI_vs_main=0.574810, sklearn_fit=3.392s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:19:35,883 INFO Weighting norm_based / ablation is_prt: building condensed euclidean distance vector
+2026-12-18 04:19:44,244 INFO Weighting norm_based / ablation is_prt: silhouette=0.150674 (metric=euclidean), db=2.079940, ch=1733.085940, min_share=0.2241, ARI_vs_main=0.682151, sklearn_fit=3.065s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:19:45,048 INFO Weighting variance_matched: frozen config complete_manhattan (linkage=complete metric=manhattan k=4); deployed seed-42 labels loaded from C:\Asser\Machine learning project\Machine_Learning_Project\artifacts\clustering\agglomerative\linkage\variance_matched\complete_manhattan_Z.npy
+2026-12-18 04:19:45,074 INFO Weighting variance_matched / ablation main: building condensed manhattan distance vector
+2026-12-18 04:19:52,746 INFO Weighting variance_matched / ablation main: silhouette=0.177420 (metric=manhattan), db=2.361495, ch=1044.478881, min_share=0.1103, ARI_vs_main=1.000000, sklearn_fit=3.424s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:19:52,771 INFO Weighting variance_matched / ablation no_adr: building condensed manhattan distance vector
+2026-12-18 04:20:02,422 INFO Weighting variance_matched / ablation no_adr: silhouette=0.187673 (metric=manhattan), db=2.180648, ch=788.995153, min_share=0.0297, ARI_vs_main=0.465446, sklearn_fit=3.180s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:20:02,445 INFO Weighting variance_matched / ablation no_customer_type: building condensed manhattan distance vector
+2026-12-18 04:20:11,776 INFO Weighting variance_matched / ablation no_customer_type: silhouette=0.129605 (metric=manhattan), db=2.821358, ch=554.268821, min_share=0.0326, ARI_vs_main=0.283348, sklearn_fit=3.257s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:20:11,796 INFO Weighting variance_matched / ablation is_prt: building condensed manhattan distance vector
+2026-12-18 04:20:20,016 INFO Weighting variance_matched / ablation is_prt: silhouette=0.138223 (metric=manhattan), db=2.589441, ch=641.982722, min_share=0.0468, ARI_vs_main=0.241981, sklearn_fit=2.966s, refit_ARI=1.000000; freed distance matrix
+2026-12-18 04:20:20,019 INFO Ablations completed in 71.43 s

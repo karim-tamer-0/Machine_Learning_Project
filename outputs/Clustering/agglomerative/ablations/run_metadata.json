@@ -1,0 +1,46 @@
+{
+  "stage": "ablations",
+  "started_utc": "2026-12-18T02:19:08.591758+00:00",
+  "finished_utc": "2026-12-18T02:20:20.018986+00:00",
+  "stage_elapsed_seconds": 71.4267423999845,
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb",
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "preprocessing_metadata_sha256": "ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20",
+  "representations": [
+    "main",
+    "no_adr",
+    "no_customer_type",
+    "is_prt"
+  ],
+  "frozen_configs": {
+    "norm_based": {
+      "config_id": "ward_euclidean",
+      "linkage": "ward",
+      "metric": "euclidean",
+      "k": 3
+    },
+    "variance_matched": {
+      "config_id": "complete_manhattan",
+      "linkage": "complete",
+      "metric": "manhattan",
+      "k": 4
+    }
+  },
+  "ari_comparison": "Within each weighting, ARI(representation, main) on seed-42 sample labels.",
+  "no_adr_retention": "no_adr labels and SciPy linkage matrix Z are saved under artifacts/clustering/agglomerative/ablations/<weighting>/ for reuse.",
+  "outputs": {
+    "ablation_results": "outputs/Clustering/agglomerative/ablations/ablation_results.csv",
+    "run_log": "outputs/Clustering/agglomerative/ablations/run.log"
+  },
+  "artifacts": {
+    "ablations_dir": "artifacts/clustering/agglomerative/ablations"
+  }
+}

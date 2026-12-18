@@ -1,0 +1,68 @@
+{
+  "stage": "final",
+  "artifact_set": "with_adr",
+  "selected_weighting": "variance_matched",
+  "config": {
+    "config_id": "complete_manhattan",
+    "linkage": "complete",
+    "metric": "manhattan",
+    "k": 4
+  },
+  "representation": "main",
+  "tree_source": "deployed_grid_tree",
+  "started_utc": "2026-12-18T02:21:54.844749+00:00",
+  "finished_utc": "2026-12-18T02:22:00.653892+00:00",
+  "stage_elapsed_seconds": 5.809084000007715,
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb",
+  "preprocessing_metadata_sha256": "ac33a766a8801783923f4e71496eece10d205eff66c332cd273543e8d198ad20",
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "outputs": {
+    "final_dir": "outputs/Clustering/agglomerative/final",
+    "final_metrics": "outputs/Clustering/agglomerative/final/final_metrics.csv",
+    "assignments": "outputs/Clustering/agglomerative/final/assignments.csv",
+    "cluster_profiles": "outputs/Clustering/agglomerative/final/cluster_profiles.csv",
+    "posthoc_outcome_summary": "outputs/Clustering/agglomerative/final/posthoc_outcome_summary.csv",
+    "block_diagnostics": "outputs/Clustering/agglomerative/final/block_diagnostics.csv",
+    "block_variance_table": "outputs/Clustering/agglomerative/final/block_variance_table.csv",
+    "baseline_vs_tuned": "outputs/Clustering/agglomerative/final/baseline_vs_tuned.csv",
+    "per_linkage_best_valid": "outputs/Clustering/agglomerative/final/per_linkage_best_valid.csv",
+    "dendrogram": "outputs/Clustering/agglomerative/figures/dendrogram.png",
+    "clusters_pca_2d": "outputs/Clustering/agglomerative/figures/clusters_pca_2d.png",
+    "run_notes": "outputs/Clustering/agglomerative/final/run_notes.md",
+    "model_summary": "outputs/Clustering/agglomerative/final/model_summary.json",
+    "run_log": "outputs/Clustering/agglomerative/final/run.log",
+    "run_metadata": "outputs/Clustering/agglomerative/final/run_metadata.json"
+  },
+  "artifacts": {
+    "final_artifact_dir": "artifacts/clustering/agglomerative/final/with_adr/variance_matched",
+    "centers": "artifacts/clustering/agglomerative/final/with_adr/variance_matched/centers.csv",
+    "final_bundle": "artifacts/clustering/agglomerative/final/with_adr/variance_matched/final_bundle.joblib",
+    "tree_path": "artifacts/clustering/agglomerative/linkage/variance_matched/complete_manhattan_Z.npy"
+  },
+  "output_files": [
+    "artifacts/clustering/agglomerative/final/with_adr/variance_matched/centers.csv",
+    "artifacts/clustering/agglomerative/final/with_adr/variance_matched/final_bundle.joblib",
+    "outputs/Clustering/agglomerative/figures/clusters_pca_2d.png",
+    "outputs/Clustering/agglomerative/figures/dendrogram.png",
+    "outputs/Clustering/agglomerative/final/assignments.csv",
+    "outputs/Clustering/agglomerative/final/baseline_vs_tuned.csv",
+    "outputs/Clustering/agglomerative/final/block_diagnostics.csv",
+    "outputs/Clustering/agglomerative/final/block_variance_table.csv",
+    "outputs/Clustering/agglomerative/final/cluster_profiles.csv",
+    "outputs/Clustering/agglomerative/final/final_metrics.csv",
+    "outputs/Clustering/agglomerative/final/model_summary.json",
+    "outputs/Clustering/agglomerative/final/per_linkage_best_valid.csv",
+    "outputs/Clustering/agglomerative/final/posthoc_outcome_summary.csv",
+    "outputs/Clustering/agglomerative/final/run.log",
+    "outputs/Clustering/agglomerative/final/run_metadata.json",
+    "outputs/Clustering/agglomerative/final/run_notes.md"
+  ]
+}

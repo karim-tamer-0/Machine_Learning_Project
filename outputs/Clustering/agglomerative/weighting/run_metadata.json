@@ -1,0 +1,178 @@
+{
+  "stage": "stability_decision_and_adr_check",
+  "started_utc": "2026-12-18T02:20:21.922828+00:00",
+  "finished_utc": "2026-12-18T02:21:20.455412+00:00",
+  "stage_elapsed_seconds": 58.53217120002955,
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb",
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "stability": {
+    "seeds": [
+      42,
+      43,
+      44,
+      45,
+      46
+    ],
+    "reference_panel": "seed-42 10,000-row sample",
+    "assignment": "nearest centers (mean Euclidean / median Manhattan; ties lowest cluster label)",
+    "comparisons": [
+      "tuned",
+      "anchor"
+    ],
+    "anchor": {
+      "config_id": "ward_euclidean",
+      "linkage": "ward",
+      "metric": "euclidean",
+      "k": 8
+    },
+    "full_panel_caveat": "Full-panel ARI is slightly optimistic because non-42 training draws overlap the seed-42 reference panel R (about 2,000 rows each).",
+    "overlap_correction_caveat": "Overlap correction uses U_s = R \\ S_s for each s=43..46; it is a partial correction because rows used by other non-42 draws may remain."
+  },
+  "weighting_decision": {
+    "stage": "weighting_decision",
+    "rule_notes": {
+      "stability_lead": "A weighting leads only if ahead by >= 0.05 in both full-panel and overlap-corrected means.",
+      "conflict_or_tie": "If stability winner fails interpretability or comparisons conflict/tie, interpretability decides; final ties default to variance_matched.",
+      "full_panel_caveat": "Full-panel ARI is slightly optimistic because non-42 training draws overlap the seed-42 reference panel R (about 2,000 rows each).",
+      "overlap_correction_caveat": "Overlap correction uses U_s = R \\ S_s for each s=43..46; it is a partial correction because rows used by other non-42 draws may remain.",
+      "adr_included": "Weighting decision uses Main models with ADR included; it is not reopened by the ADR rule."
+    },
+    "thresholds": {
+      "stability_lead": 0.05,
+      "final_tie_default": "variance_matched"
+    },
+    "comparisons": {
+      "tuned": {
+        "full_mean_norm_based": 0.7236086368666427,
+        "full_mean_variance_matched": 0.43793776899393944,
+        "corrected_macro_mean_norm_based": 0.7226413829228246,
+        "corrected_macro_mean_variance_matched": 0.437771706639976,
+        "full_diff_norm_minus_vm": 0.28567086787270324,
+        "corrected_diff_norm_minus_vm": 0.28486967628284865,
+        "lead_outcome": "norm_based"
+      },
+      "anchor": {
+        "full_mean_norm_based": 0.631962219403387,
+        "full_mean_variance_matched": 0.7085501957989014,
+        "corrected_macro_mean_norm_based": 0.6321362977627079,
+        "corrected_macro_mean_variance_matched": 0.7076835474592387,
+        "full_diff_norm_minus_vm": -0.0765879763955144,
+        "corrected_diff_norm_minus_vm": -0.07554724969653082,
+        "lead_outcome": "variance_matched"
+      }
+    },
+    "stability_winner": null,
+    "interpretability": {
+      "passes_by_weighting": {
+        "norm_based": true,
+        "variance_matched": true
+      },
+      "failing_clusters_by_weighting": {
+        "norm_based": 0,
+        "variance_matched": 0
+      },
+      "failing_checks_by_weighting": {
+        "norm_based": 0,
+        "variance_matched": 0
+      },
+      "invoked": true,
+      "path": "both_pass_final_tie_variance_matched_default"
+    },
+    "decision_path": "interpretability_invoked",
+    "invocation_reasons": [
+      "stability_comparisons_conflict"
+    ],
+    "final_tie_default_used": true,
+    "selected_weighting": "variance_matched",
+    "stability_summary_path": "outputs/Clustering/agglomerative/weighting/stability_summary.csv",
+    "interpretability_summary_path": "outputs/Clustering/agglomerative/interpretability/interpretability_summary.json",
+    "environment": {
+      "python": "3.15.2",
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "scikit_learn": "1.9.1",
+      "pandas": "3.1.0",
+      "matplotlib": "3.11.2",
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb"
+  },
+  "adr_check": {
+    "stage": "adr_dominance_check",
+    "rule": {
+      "condition_1": "Contribution_ADR >= 0.30 in selected weighting's deployed Main model",
+      "condition_2": "ARI(Main, No-ADR) < 0.60 on seed-42 fitted labels",
+      "both_required": true,
+      "applies_only_to_selected_weighting": true,
+      "non_selected_informational_only": true
+    },
+    "selected_weighting": "variance_matched",
+    "per_weighting": {
+      "norm_based": {
+        "contribution_adr": 0.26023559177408245,
+        "contribution_threshold": 0.3,
+        "condition_1_contribution_ge_threshold": false,
+        "ari_main_no_adr": 0.22450855901877115,
+        "ari_threshold": 0.6,
+        "condition_2_ari_lt_threshold": true,
+        "both_conditions_hold": false,
+        "is_selected_weighting": false,
+        "applies_to_selection": false,
+        "informational_only": true,
+        "triggers_removal": false,
+        "note": "Informational only; non-selected weighting never triggers removal."
+      },
+      "variance_matched": {
+        "contribution_adr": 0.11796809470826863,
+        "contribution_threshold": 0.3,
+        "condition_1_contribution_ge_threshold": false,
+        "ari_main_no_adr": 0.46544597426846274,
+        "ari_threshold": 0.6,
+        "condition_2_ari_lt_threshold": true,
+        "both_conditions_hold": false,
+        "is_selected_weighting": true,
+        "applies_to_selection": true,
+        "informational_only": false,
+        "triggers_removal": false,
+        "note": "Rule applied to the selected weighting after the weighting decision."
+      }
+    },
+    "adr_rule_triggered": false,
+    "final_artifact_set": "with_adr",
+    "final_artifact_pointer": {
+      "artifact_set": "with_adr",
+      "directory": "outputs/Clustering/agglomerative/final",
+      "model_summary": "outputs/Clustering/agglomerative/final/model_summary.json",
+      "assignments": "outputs/Clustering/agglomerative/final/assignments.csv",
+      "populated_by_stage": "final"
+    },
+    "notes": "If triggered, final outputs reuse the existing no_adr ablation fit and its linkage matrix Z. With-ADR grid-search, decision and weighting artifacts stay untouched.",
+    "environment": {
+      "python": "3.15.2",
+      "numpy": "2.5.4",
+      "scipy": "1.18.1",
+      "scikit_learn": "1.9.1",
+      "pandas": "3.1.0",
+      "matplotlib": "3.11.2",
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb"
+  },
+  "outputs": {
+    "stability_summary": "outputs/Clustering/agglomerative/weighting/stability_summary.csv",
+    "pairwise_ari_full": "outputs/Clustering/agglomerative/weighting/pairwise_ari_full.csv",
+    "pairwise_ari_overlap_corrected": "outputs/Clustering/agglomerative/weighting/pairwise_ari_overlap_corrected.csv",
+    "reference_panel_assignments": "outputs/Clustering/agglomerative/weighting/reference_panel_assignments.csv",
+    "weighting_decision": "outputs/Clustering/agglomerative/weighting/weighting_decision.json",
+    "adr_check": "outputs/Clustering/agglomerative/adr_dominance/adr_check.json",
+    "run_log": "outputs/Clustering/agglomerative/weighting/run.log"
+  }
+}

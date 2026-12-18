@@ -1,0 +1,24 @@
+{
+  "stage": "diagnostics_and_interpretability",
+  "started_utc": "2026-12-18T02:20:20.020250+00:00",
+  "finished_utc": "2026-12-18T02:20:21.917619+00:00",
+  "stage_elapsed_seconds": 1.8973429999896325,
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb",
+  "outputs": {
+    "block_diagnostics": "outputs/Clustering/agglomerative/block_diagnostics/block_diagnostics.csv",
+    "interpretability_checks": "outputs/Clustering/agglomerative/interpretability/interpretability_checks.csv",
+    "interpretability_summary": "outputs/Clustering/agglomerative/interpretability/interpretability_summary.json"
+  },
+  "interpretability": {
+    "norm_based": {
+      "passes": true,
+      "failing_clusters": 0,
+      "failing_checks": 0
+    },
+    "variance_matched": {
+      "passes": true,
+      "failing_clusters": 0,
+      "failing_checks": 0
+    }
+  }
+}

@@ -329,3 +329,217 @@ def assign_nearest_centers(
     # np.argmin returns the first minimum; centers are sorted by cluster_id.
     nearest = np.argmin(dists, axis=1)
     return cluster_ids[nearest]
+
+
+# ---------------------------------------------------------------------------
+# Block diagnostics, weighting decision and ADR rule (locked rules)
+# ---------------------------------------------------------------------------
+
+
+def compute_block_diagnostics(
+    X: np.ndarray,
+    labels: Iterable[int],
+    feature_columns: Iterable[str],
+    blocks: Iterable[dict[str, Any]],
+) -> pd.DataFrame:
+    """Compute SSB/SST/eta2/Contribution per original feature block.
+
+    All quantities are computed in the weighted final feature space supplied
+    as ``X`` (seed-42 fitted labels and represented matrix).
+    """
+    X = np.asarray(X, dtype=float)
+    labels = np.asarray(labels)
+    feature_columns = list(feature_columns)
+    if X.ndim != 2 or X.shape[0] != labels.shape[0]:
+        raise ValueError("X and labels must have matching row counts")
+    if X.shape[1] != len(feature_columns):
+        raise ValueError("feature_columns length must match X columns")
+
+    col_index = {name: idx for idx, name in enumerate(feature_columns)}
+    overall_mean = X.mean(axis=0)
+    sst_cols = np.sum((X - overall_mean) ** 2, axis=0)
+    ssb_cols = np.zeros(X.shape[1], dtype=float)
+    for cid in np.unique(labels):
+        mask = labels == cid
+        n_c = int(mask.sum())
+        cluster_mean = X[mask].mean(axis=0)
+        ssb_cols += n_c * (cluster_mean - overall_mean) ** 2
+
+    total_ssb = float(ssb_cols.sum())
+    rows: list[dict[str, Any]] = []
+    assigned: set[str] = set()
+    for block in blocks:
+        cols = list(block["columns"])
+        missing = [c for c in cols if c not in col_index]
+        if missing:
+            raise ValueError(f"Block {block.get('name')!r} has unknown columns: {missing}")
+        idx = [col_index[c] for c in cols]
+        assigned.update(cols)
+        ssb = float(ssb_cols[idx].sum())
+        sst = float(sst_cols[idx].sum())
+        rows.append(
+            {
+                "block": str(block["name"]),
+                "block_type": block.get("type"),
+                "n_columns": len(cols),
+                "ssb": ssb,
+                "sst": sst,
+                "eta2": float(ssb / sst) if sst > 0 else float("nan"),
+                "contribution": (
+                    float(ssb / total_ssb) if total_ssb > 0 else float("nan")
+                ),
+            }
+        )
+    if assigned != set(feature_columns):
+        raise ValueError(
+            "Blocks do not cover all feature columns exactly once: "
+            f"missing={sorted(set(feature_columns) - assigned)}"
+        )
+    return pd.DataFrame(rows)
+
+
+def adr_dominance_rule(
+    contribution_adr: float,
+    ari_main_no_adr: float,
+    contribution_threshold: float = ADR_CONTRIBUTION_THRESHOLD,
+    ari_threshold: float = ADR_ARI_THRESHOLD,
+) -> dict[str, Any]:
+    """Apply the locked two-condition ADR-dominance rule."""
+    condition_1 = bool(float(contribution_adr) >= contribution_threshold - 1e-12)
+    condition_2 = bool(float(ari_main_no_adr) < ari_threshold)
+    return {
+        "contribution_adr": float(contribution_adr),
+        "contribution_threshold": float(contribution_threshold),
+        "condition_1_contribution_ge_threshold": condition_1,
+        "ari_main_no_adr": float(ari_main_no_adr),
+        "ari_threshold": float(ari_threshold),
+        "condition_2_ari_lt_threshold": condition_2,
+        "both_conditions_hold": bool(condition_1 and condition_2),
+    }
+
+
+def _stability_comparison_lead(
+    full_norm: float,
+    corrected_norm: float,
+    full_var: float,
+    corrected_var: float,
+    threshold: float = STABILITY_LEAD_THRESHOLD,
+) -> str:
+    eps = 1e-12
+    if full_norm - full_var >= threshold - eps and corrected_norm - corrected_var >= threshold - eps:
+        return "norm_based"
+    if full_var - full_norm >= threshold - eps and corrected_var - corrected_norm >= threshold - eps:
+        return "variance_matched"
+    return "tie"
+
+
+def decide_weighting(
+    stability_summary: pd.DataFrame,
+    interpretability_summary: dict[str, dict[str, Any]],
+    threshold: float = STABILITY_LEAD_THRESHOLD,
+) -> dict[str, Any]:
+    """Apply the locked stability + interpretability weighting decision rule."""
+    comparisons: dict[str, dict[str, Any]] = {}
+    for role in ["tuned", "anchor"]:
+        sub = stability_summary.loc[stability_summary["model_role"] == role]
+        by_w = {row["weighting"]: row for _, row in sub.iterrows()}
+        if set(by_w) != set(WEIGHTINGS):
+            raise ValueError(f"Stability summary must contain both weightings for {role}")
+        n = by_w["norm_based"]
+        v = by_w["variance_matched"]
+        outcome = _stability_comparison_lead(
+            float(n["full_mean"]),
+            float(n["corrected_macro_mean"]),
+            float(v["full_mean"]),
+            float(v["corrected_macro_mean"]),
+            threshold=threshold,
+        )
+        comparisons[role] = {
+            "full_mean_norm_based": float(n["full_mean"]),
+            "full_mean_variance_matched": float(v["full_mean"]),
+            "corrected_macro_mean_norm_based": float(n["corrected_macro_mean"]),
+            "corrected_macro_mean_variance_matched": float(
+                v["corrected_macro_mean"]
+            ),
+            "full_diff_norm_minus_vm": float(n["full_mean"] - v["full_mean"]),
+            "corrected_diff_norm_minus_vm": float(
+                n["corrected_macro_mean"] - v["corrected_macro_mean"]
+            ),
+            "lead_outcome": outcome,
+        }
+
+    passes = {w: bool(interpretability_summary[w]["passes"]) for w in WEIGHTINGS}
+    failing_clusters = {
+        w: int(interpretability_summary[w]["failing_clusters"]) for w in WEIGHTINGS
+    }
+    failing_checks = {
+        w: int(interpretability_summary[w]["failing_checks"]) for w in WEIGHTINGS
+    }
+
+    tuned_outcome = comparisons["tuned"]["lead_outcome"]
+    anchor_outcome = comparisons["anchor"]["lead_outcome"]
+
+    stability_winner: str | None = None
+    reasons: list[str] = []
+    if tuned_outcome == anchor_outcome and tuned_outcome != "tie":
+        stability_winner = tuned_outcome
+    elif tuned_outcome != anchor_outcome and "tie" not in (tuned_outcome, anchor_outcome):
+        reasons.append("stability_comparisons_conflict")
+    else:
+        reasons.append("stability_comparisons_tied")
+
+    interpretability_invoked = False
+    interpretability_path: str | None = None
+    final_tie_default_used = False
+
+    if stability_winner is not None and passes[stability_winner]:
+        winner = stability_winner
+        decision_path = "stability_winner_passes_interpretability"
+    else:
+        interpretability_invoked = True
+        if stability_winner is not None and not passes[stability_winner]:
+            reasons.append("stability_winner_failed_interpretability")
+        if passes["norm_based"] and not passes["variance_matched"]:
+            winner = "norm_based"
+            interpretability_path = "exactly_one_weighting_passes"
+        elif passes["variance_matched"] and not passes["norm_based"]:
+            winner = "variance_matched"
+            interpretability_path = "exactly_one_weighting_passes"
+        elif passes["norm_based"] and passes["variance_matched"]:
+            winner = "variance_matched"
+            interpretability_path = "both_pass_final_tie_variance_matched_default"
+            final_tie_default_used = True
+        else:
+            if failing_clusters["norm_based"] < failing_clusters["variance_matched"]:
+                winner = "norm_based"
+                interpretability_path = "both_fail_fewer_failing_clusters"
+            elif failing_clusters["variance_matched"] < failing_clusters["norm_based"]:
+                winner = "variance_matched"
+                interpretability_path = "both_fail_fewer_failing_clusters"
+            else:
+                winner = "variance_matched"
+                interpretability_path = (
+                    "both_fail_equal_failing_clusters_variance_matched_default"
+                )
+                final_tie_default_used = True
+        decision_path = "interpretability_invoked"
+
+    return {
+        "thresholds": {
+            "stability_lead": float(threshold),
+            "final_tie_default": "variance_matched",
+        },
+        "comparisons": comparisons,
+        "stability_winner": stability_winner,
+        "interpretability": {
+            "passes_by_weighting": passes,
+            "failing_clusters_by_weighting": failing_clusters,
+            "failing_checks_by_weighting": failing_checks,
+            "invoked": interpretability_invoked,
+            "path": interpretability_path,
+        },
+        "decision_path": decision_path,
+        "invocation_reasons": reasons,
+        "final_tie_default_used": final_tie_default_used,
+        "selected_weighting": winner,
+    }

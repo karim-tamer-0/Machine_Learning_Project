@@ -1,0 +1,222 @@
+{
+  "stage": "interpretability",
+  "evaluated_on": "seed-42 10,000-row Main fitted labels per weighting, in original units",
+  "thresholds": {
+    "size_guard_min_share": 0.01,
+    "share_margin": 0.05,
+    "continuous_margin_pooled_sd": 0.5,
+    "rare_level_overall_share_lt": 0.01
+  },
+  "attribute_universe": {
+    "continuous": [
+      "LeadTime",
+      "ADR",
+      "Adults",
+      "TotalNights"
+    ],
+    "share": [
+      "HasChildren",
+      "HasWeekendNight",
+      "ArrivalDateMonth",
+      "Meal",
+      "MarketSegment",
+      "ReservedRoomType",
+      "CustomerType",
+      "Country"
+    ],
+    "note": "Original variables/attributes; one-hot levels are levels within a share attribute."
+  },
+  "per_weighting": {
+    "norm_based": {
+      "weighting": "norm_based",
+      "passes": true,
+      "failing_clusters": 0,
+      "failing_cluster_ids": [],
+      "failing_checks": 0,
+      "check_fail_counts": {
+        "size_guard": 0,
+        "not_near_duplicate": 0,
+        "at_least_two_distinguishing_attributes": 0,
+        "not_defined_solely_by_rare_dummy": 0,
+        "not_merely_price_band": 0
+      },
+      "check_status_counts": {
+        "size_guard": {
+          "PASS": 3
+        },
+        "not_near_duplicate": {
+          "PASS": 3
+        },
+        "at_least_two_distinguishing_attributes": {
+          "PASS": 3
+        },
+        "not_defined_solely_by_rare_dummy": {
+          "PASS": 3
+        },
+        "not_merely_price_band": {
+          "PASS": 3
+        }
+      },
+      "near_duplicate_pairs": [],
+      "n_clusters": 3,
+      "per_cluster": {
+        "0": {
+          "cluster_size": 2834,
+          "cluster_share": 0.2834,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "LeadTime",
+            "Adults",
+            "TotalNights",
+            "HasWeekendNight",
+            "ArrivalDateMonth",
+            "MarketSegment",
+            "CustomerType",
+            "ReservedRoomType",
+            "Country"
+          ]
+        },
+        "1": {
+          "cluster_size": 4636,
+          "cluster_share": 0.4636,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "LeadTime",
+            "ADR",
+            "HasWeekendNight",
+            "Meal",
+            "MarketSegment",
+            "ReservedRoomType",
+            "Country"
+          ]
+        },
+        "2": {
+          "cluster_size": 2530,
+          "cluster_share": 0.253,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "ADR",
+            "Adults",
+            "HasChildren",
+            "HasWeekendNight",
+            "ArrivalDateMonth",
+            "Meal",
+            "MarketSegment",
+            "CustomerType",
+            "ReservedRoomType",
+            "Country"
+          ]
+        }
+      }
+    },
+    "variance_matched": {
+      "weighting": "variance_matched",
+      "passes": true,
+      "failing_clusters": 0,
+      "failing_cluster_ids": [],
+      "failing_checks": 0,
+      "check_fail_counts": {
+        "size_guard": 0,
+        "not_near_duplicate": 0,
+        "at_least_two_distinguishing_attributes": 0,
+        "not_defined_solely_by_rare_dummy": 0,
+        "not_merely_price_band": 0
+      },
+      "check_status_counts": {
+        "size_guard": {
+          "PASS": 4
+        },
+        "not_near_duplicate": {
+          "PASS": 4
+        },
+        "at_least_two_distinguishing_attributes": {
+          "PASS": 4
+        },
+        "not_defined_solely_by_rare_dummy": {
+          "PASS": 4
+        },
+        "not_merely_price_band": {
+          "PASS": 4
+        }
+      },
+      "near_duplicate_pairs": [],
+      "n_clusters": 4,
+      "per_cluster": {
+        "0": {
+          "cluster_size": 4591,
+          "cluster_share": 0.4591,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "ADR",
+            "Meal",
+            "MarketSegment",
+            "CustomerType",
+            "ReservedRoomType",
+            "Country"
+          ]
+        },
+        "1": {
+          "cluster_size": 2611,
+          "cluster_share": 0.2611,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "ADR",
+            "Adults",
+            "HasChildren",
+            "Meal",
+            "MarketSegment",
+            "CustomerType",
+            "ReservedRoomType",
+            "Country"
+          ]
+        },
+        "2": {
+          "cluster_size": 1103,
+          "cluster_share": 0.1103,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "ADR",
+            "HasChildren",
+            "ArrivalDateMonth",
+            "Meal",
+            "MarketSegment",
+            "CustomerType",
+            "ReservedRoomType",
+            "Country"
+          ]
+        },
+        "3": {
+          "cluster_size": 1695,
+          "cluster_share": 0.1695,
+          "passes": true,
+          "failed_checks": [],
+          "distinguishing_attributes_vs_pooled_rest": [
+            "HasChildren",
+            "HasWeekendNight",
+            "Meal",
+            "MarketSegment",
+            "CustomerType",
+            "ReservedRoomType",
+            "Country"
+          ]
+        }
+      }
+    }
+  },
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb"
+}

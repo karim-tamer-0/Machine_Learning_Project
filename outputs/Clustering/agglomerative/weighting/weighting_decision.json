@@ -1,0 +1,69 @@
+{
+  "stage": "weighting_decision",
+  "rule_notes": {
+    "stability_lead": "A weighting leads only if ahead by >= 0.05 in both full-panel and overlap-corrected means.",
+    "conflict_or_tie": "If stability winner fails interpretability or comparisons conflict/tie, interpretability decides; final ties default to variance_matched.",
+    "full_panel_caveat": "Full-panel ARI is slightly optimistic because non-42 training draws overlap the seed-42 reference panel R (about 2,000 rows each).",
+    "overlap_correction_caveat": "Overlap correction uses U_s = R \\ S_s for each s=43..46; it is a partial correction because rows used by other non-42 draws may remain.",
+    "adr_included": "Weighting decision uses Main models with ADR included; it is not reopened by the ADR rule."
+  },
+  "thresholds": {
+    "stability_lead": 0.05,
+    "final_tie_default": "variance_matched"
+  },
+  "comparisons": {
+    "tuned": {
+      "full_mean_norm_based": 0.7236086368666427,
+      "full_mean_variance_matched": 0.43793776899393944,
+      "corrected_macro_mean_norm_based": 0.7226413829228246,
+      "corrected_macro_mean_variance_matched": 0.437771706639976,
+      "full_diff_norm_minus_vm": 0.28567086787270324,
+      "corrected_diff_norm_minus_vm": 0.28486967628284865,
+      "lead_outcome": "norm_based"
+    },
+    "anchor": {
+      "full_mean_norm_based": 0.631962219403387,
+      "full_mean_variance_matched": 0.7085501957989014,
+      "corrected_macro_mean_norm_based": 0.6321362977627079,
+      "corrected_macro_mean_variance_matched": 0.7076835474592387,
+      "full_diff_norm_minus_vm": -0.0765879763955144,
+      "corrected_diff_norm_minus_vm": -0.07554724969653082,
+      "lead_outcome": "variance_matched"
+    }
+  },
+  "stability_winner": null,
+  "interpretability": {
+    "passes_by_weighting": {
+      "norm_based": true,
+      "variance_matched": true
+    },
+    "failing_clusters_by_weighting": {
+      "norm_based": 0,
+      "variance_matched": 0
+    },
+    "failing_checks_by_weighting": {
+      "norm_based": 0,
+      "variance_matched": 0
+    },
+    "invoked": true,
+    "path": "both_pass_final_tie_variance_matched_default"
+  },
+  "decision_path": "interpretability_invoked",
+  "invocation_reasons": [
+    "stability_comparisons_conflict"
+  ],
+  "final_tie_default_used": true,
+  "selected_weighting": "variance_matched",
+  "stability_summary_path": "outputs/Clustering/agglomerative/weighting/stability_summary.csv",
+  "interpretability_summary_path": "outputs/Clustering/agglomerative/interpretability/interpretability_summary.json",
+  "environment": {
+    "python": "3.15.2",
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "scikit_learn": "1.9.1",
+    "pandas": "3.1.0",
+    "matplotlib": "3.11.2",
+    "platform": "Windows-11-10.0.26300-SP0"
+  },
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb"
+}

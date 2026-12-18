@@ -1,13 +1,18 @@
 {
-  "stage": "baseline_and_grid_search",
+  "stage": "full_pipeline",
   "method": "grid_search",
-  "mode": "combine_only",
-  "started_utc": "2026-12-17T23:03:06.360592+00:00",
-  "finished_utc": "2026-12-17T23:03:06.494601+00:00",
-  "stage_elapsed_seconds": 0.13399209995986894,
-  "stage_timings_seconds": {},
-  "spec_commit_sha": "193ddd5d9784a209e60d6b6359c3776d1f9b0720",
-  "git_head_sha": "193ddd5d9784a209e60d6b6359c3776d1f9b0720",
+  "mode": "full_run",
+  "started_utc": "2026-12-18T02:19:08.411424+00:00",
+  "finished_utc": "2026-12-18T02:21:26.314505+00:00",
+  "stage_elapsed_seconds": 137.9018363999785,
+  "stage_timings_seconds": {
+    "ablations_seconds": 71.42801960004726,
+    "diagnostics_seconds": 1.902350100048352,
+    "stability_seconds": 58.5341960999649,
+    "final_seconds": 5.856884600012563
+  },
+  "spec_commit_sha": "0423de97b3a960493b2dfaee135e104876f6e0cb",
+  "git_head_sha": "f8a4543c6997774c217781a8b96f6ad8d833a359",
   "environment": {
     "python": "3.15.2",
     "numpy": "2.5.4",
@@ -62,6 +67,45 @@
       "outputs_dir": "outputs/Clustering/agglomerative/grid_search",
       "run_log": "outputs/Clustering/agglomerative/grid_search/run.log",
       "run_metadata": "outputs/Clustering/agglomerative/grid_search/run_metadata.json"
+    },
+    "ablations": {
+      "module": "src.clustering.agglomerative_ablations",
+      "outputs_dir": "outputs/Clustering/agglomerative/ablations",
+      "run_log": "outputs/Clustering/agglomerative/ablations/run.log",
+      "run_metadata": "outputs/Clustering/agglomerative/ablations/run_metadata.json",
+      "outputs": {
+        "ablation_results": "outputs/Clustering/agglomerative/ablations/ablation_results.csv"
+      }
+    },
+    "diagnostics": {
+      "module": "src.clustering.agglomerative_diagnostics",
+      "outputs_dir": "outputs/Clustering/agglomerative/block_diagnostics",
+      "run_log": "outputs/Clustering/agglomerative/interpretability/run.log",
+      "run_metadata": "outputs/Clustering/agglomerative/interpretability/run_metadata.json",
+      "outputs": {
+        "block_diagnostics": "outputs/Clustering/agglomerative/block_diagnostics/block_diagnostics.csv",
+        "interpretability_checks": "outputs/Clustering/agglomerative/interpretability/interpretability_checks.csv",
+        "interpretability_summary": "outputs/Clustering/agglomerative/interpretability/interpretability_summary.json"
+      }
+    },
+    "stability": {
+      "module": "src.clustering.agglomerative_stability",
+      "outputs_dir": "outputs/Clustering/agglomerative/weighting",
+      "run_log": "outputs/Clustering/agglomerative/weighting/run.log",
+      "run_metadata": "outputs/Clustering/agglomerative/weighting/run_metadata.json",
+      "outputs": {
+        "stability_summary": "outputs/Clustering/agglomerative/weighting/stability_summary.csv",
+        "weighting_decision": "outputs/Clustering/agglomerative/weighting/weighting_decision.json",
+        "adr_check": "outputs/Clustering/agglomerative/adr_dominance/adr_check.json"
+      }
+    },
+    "final": {
+      "module": "src.clustering.agglomerative_final",
+      "outputs_dir": "outputs/Clustering/agglomerative/final",
+      "run_log": "outputs/Clustering/agglomerative/final/run.log",
+      "run_metadata": "outputs/Clustering/agglomerative/final/run_metadata.json",
+      "artifact_set": "with_adr",
+      "selected_weighting": "variance_matched"
     }
   },
   "outputs": {
@@ -69,10 +113,47 @@
     "grid_search_dir": "outputs/Clustering/agglomerative/grid_search",
     "comparison_dir": "outputs/Clustering/agglomerative/comparison",
     "baseline_vs_tuned": "outputs/Clustering/agglomerative/comparison/baseline_vs_tuned.csv",
-    "run_log": "outputs/Clustering/agglomerative/run.log"
+    "run_log": "outputs/Clustering/agglomerative/run.log",
+    "ablations_dir": "outputs/Clustering/agglomerative/ablations",
+    "block_diagnostics_dir": "outputs/Clustering/agglomerative/block_diagnostics",
+    "interpretability_dir": "outputs/Clustering/agglomerative/interpretability",
+    "weighting_dir": "outputs/Clustering/agglomerative/weighting",
+    "adr_dominance_dir": "outputs/Clustering/agglomerative/adr_dominance",
+    "figures_dir": "outputs/Clustering/agglomerative/figures",
+    "final_dir": "outputs/Clustering/agglomerative/final",
+    "final_metrics": "outputs/Clustering/agglomerative/final/final_metrics.csv",
+    "run_notes": "outputs/Clustering/agglomerative/final/run_notes.md"
   },
   "artifacts": {
     "linkage_dir": "artifacts/clustering/agglomerative/linkage",
     "baseline_linkage_dir": "artifacts/clustering/agglomerative/linkage/baseline"
+  },
+  "stages_run": [
+    "ablations",
+    "diagnostics",
+    "stability",
+    "final"
+  ],
+  "weighting_decision": {
+    "selected_weighting": "variance_matched",
+    "decision_path": "interpretability_invoked",
+    "invocation_reasons": [
+      "stability_comparisons_conflict"
+    ],
+    "interpretability_invoked": true,
+    "final_tie_default_used": true
+  },
+  "adr_check": {
+    "adr_rule_triggered": false,
+    "final_artifact_set": "with_adr",
+    "selected_weighting": "variance_matched"
+  },
+  "final_artifact_set": "with_adr",
+  "selected_weighting": "variance_matched",
+  "final_config": {
+    "config_id": "complete_manhattan",
+    "linkage": "complete",
+    "metric": "manhattan",
+    "k": 4
   }
 }

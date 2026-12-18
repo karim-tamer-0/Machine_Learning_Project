@@ -1,0 +1,13 @@
+artifact_set,weighting,config_id,k,labels_source,n_samples,block,block_type,n_columns,ssb,sst,eta2,contribution
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,LeadTime,numeric_standardized,1,152.02234386462723,9977.511782507892,0.015236498555796818,0.006119669622610505
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,ADR,numeric_standardized,1,2930.5154305282904,10124.53907269801,0.2894467994529019,0.11796809470826863
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,Adults,numeric_standardized,1,1499.906905126188,10119.084923435235,0.14822554771256907,0.06037885281007193
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,TotalNights,numeric_standardized,1,127.94847296935936,9946.531238177959,0.01286362752054227,0.005150574339172388
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,HasChildren,binary_flag_unscaled,1,41.92613648021205,895.9975000000002,0.04679269359592191,0.0016877394288819134
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,HasWeekendNight,binary_flag_unscaled,1,6.559563625791614,2446.4175999999998,0.0026812935067960656,0.00026405567259299537
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,month_pair,cyclic_pair,2,56.112869224940724,10006.225440547198,0.005607795822544665,0.0022588273046175987
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,Meal,categorical_one_hot,3,7105.797679137657,9941.646488225257,0.7147505886025681,0.28604436095366065
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,MarketSegment,categorical_one_hot,7,1269.7867792760342,10186.711440749972,0.12465129562780167,0.05111535174886926
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,ReservedRoomType,categorical_one_hot,6,4160.411631765343,9997.684894522297,0.41613750339789374,0.1674776485694872
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,CustomerType,categorical_one_hot,4,7394.082914396373,10468.187633346202,0.7063384010086589,0.2976493023853681
+with_adr,variance_matched,complete_manhattan,4,seed42_tree_cut,10000,Country,categorical_one_hot,16,96.52256860043369,9978.410468366623,0.009673140717795464,0.0038855224563989527

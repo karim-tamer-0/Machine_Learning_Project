@@ -150,6 +150,34 @@ def load_sample_matrix(
     return row_ids, X
 
 
+def load_full_matrix(
+    preprocessing_dir: Path,
+    metadata: dict[str, Any],
+    weighting: str,
+    representation: str = "main",
+    preprocessing_artifact_dir: Path | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Load the full-population weighted matrix from preprocessing artifacts."""
+    entry = metadata["matrices"][weighting][representation]
+    if preprocessing_artifact_dir is None:
+        preprocessing_artifact_dir = (
+            MODEL_ARTIFACT_DIR / "preprocessing"
+        )
+    path = Path(preprocessing_artifact_dir) / entry["full_matrix_artifact_path"]
+    df = pd.read_csv(path)
+    feature_columns = list(entry["feature_columns"])
+    expected_columns = ["row_id", *feature_columns]
+    if list(df.columns) != expected_columns:
+        raise ValueError(f"Unexpected columns in {path}")
+    if df["row_id"].isna().any():
+        raise ValueError("Full matrix contains missing row_id")
+    row_ids = df["row_id"].to_numpy(dtype=np.int64)
+    X = df[feature_columns].to_numpy(dtype=np.float64)
+    if not np.isfinite(X).all():
+        raise ValueError(f"Non-finite values in full matrix {path}")
+    return row_ids, X
+
+
 def standalone_fit(
     X: np.ndarray,
     linkage_method: str,
