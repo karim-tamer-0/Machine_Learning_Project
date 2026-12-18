@@ -1,10 +1,11 @@
-"""Save Member A's three final models and predict new bookings with them (Member A).
+"""Save the six classification models and predict new bookings with them (Member A).
 
 For the live demo: the saved models predict new bookings, including a whole new dataset
 that the examiner may bring. Nothing is retrained when predicting.
 
-    save      fit Logistic Regression, Gaussian NB and XGBoost with their Optuna settings on
-              the TRAINING set, choose each threshold on the VALIDATION set (best F1), and save
+    save      fit the six models with their tuned settings on the TRAINING set
+              (Member A: Logistic Regression, Gaussian NB, XGBoost, tuned with Optuna;
+              Member B: Random Forest, Decision Tree, MLP, tuned with random search), choose each threshold on the VALIDATION set (best F1), and save
               each model as artifacts/classification/<model>.pkl with a <model>.json next to it
     predict   load the saved models and predict every row of a CSV or Excel file; if the
               file has an IsCanceled column, also print the scores of each model
@@ -35,7 +36,14 @@ from src.data.loader import PROJECT_ROOT, get_features, load_config
 from src.data.split import load_classification_split
 
 MODELS = {"xgboost": "XGBoost", "logistic_regression": "Logistic Regression",
-          "gaussian_nb": "Gaussian Naive Bayes"}
+          "gaussian_nb": "Gaussian Naive Bayes", "random_forest": "Random Forest",
+          "decision_tree": "Decision Tree", "mlp": "MLP"}
+# where each model's tuned settings are: Member A used Optuna, Member B used random search
+TUNING_FOLDER = {"xgboost": "tuning_optuna", "logistic_regression": "tuning_optuna",
+                 "gaussian_nb": "tuning_optuna", "random_forest": "tuning",
+                 "decision_tree": "tuning", "mlp": "tuning"}
+OWNER = {name: ("Member A" if folder == "tuning_optuna" else "Member B")
+         for name, folder in TUNING_FOLDER.items()}
 SELECTED = "xgboost"            # the model chosen in T8
 ARTIFACT_DIR = PROJECT_ROOT / "artifacts" / "classification"
 
@@ -58,18 +66,19 @@ def booking_inputs(X_train, numeric, categorical):
 
 
 def save_models(config=None, out_dir=ARTIFACT_DIR):
-    """Fit, choose the threshold and save the three models. The test set is not used."""
+    """Fit, choose the threshold and save the six models. The test set is not used."""
     config = config or load_config()
     X_train, X_val, _, y_train, y_val, _ = load_classification_split("strict", config)
     numeric, categorical = get_features("strict", config)
-    tuning_dir = PROJECT_ROOT / config["classification"]["output_dir"] / "tuning_optuna"
+    output_root = PROJECT_ROOT / config["classification"]["output_dir"]
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     summary = []
     for name, title in MODELS.items():
-        # 1. the settings Optuna chose with 5-fold CV on the training set
-        best = json.loads((tuning_dir / f"{name}_best.json").read_text(encoding="utf-8"))["best_params"]
+        # 1. the settings chosen by tuning with 5-fold CV on the training set
+        tuning_file = output_root / TUNING_FOLDER[name] / f"{name}_best.json"
+        best = json.loads(tuning_file.read_text(encoding="utf-8"))["best_params"]
         model, scaled = baseline_models(config["seed"])[name]
         pipeline = build_pipeline(model, "strict", scale=scaled, config=config).set_params(**best)
 
@@ -86,6 +95,8 @@ def save_models(config=None, out_dir=ARTIFACT_DIR):
             "model": title,
             "name": name,
             "selected": name == SELECTED,
+            "owner": OWNER[name],
+            "tuning": TUNING_FOLDER[name],
             "threshold": threshold,
             "feature_columns": numeric + categorical,
             "inputs": booking_inputs(X_train, numeric, categorical),
@@ -97,7 +108,7 @@ def save_models(config=None, out_dir=ARTIFACT_DIR):
             "versions": {"scikit-learn": sklearn.__version__, "xgboost": xgboost.__version__},
         }
         (out_dir / f"{name}.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
-        summary.append({"model": title, "threshold": round(threshold, 3),
+        summary.append({"model": title, "owner": OWNER[name], "threshold": round(threshold, 3),
                         "val_pr_auc": round(metadata["validation"]["pr_auc"], 4),
                         "file": f"artifacts/classification/{name}.pkl"})
     return pd.DataFrame(summary)
@@ -215,7 +226,7 @@ def run_predict(input_path, output_path=None):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Save Member A's models, or predict new bookings")
+    parser = argparse.ArgumentParser(description="Save the six classification models, or predict new bookings")
     parser.add_argument("command", choices=["save", "predict"])
     parser.add_argument("--input", help="CSV or Excel file of bookings (for predict)")
     parser.add_argument("--output", help="where to write the predictions CSV (optional)")
