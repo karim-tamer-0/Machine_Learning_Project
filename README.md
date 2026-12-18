@@ -55,6 +55,7 @@ python -m src.classification.final_evaluation --tuning optuna       # T9: CV, va
 python -m src.classification.error_analysis                         # T9: feature importance and error analysis
 python -m src.classification.leakage_audit                          # T14: leakage evidence and process checks
 streamlit run app/classification.py                                 # T13: classification page (results + prediction)
+streamlit run app/regression.py                                     # Task A: ADR regression page (results + prediction)
 ```
 
 The page reads the saved results in `outputs/classification/` and predicts with the saved final pipeline; it trains nothing.
