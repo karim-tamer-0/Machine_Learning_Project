@@ -10,6 +10,11 @@ classification:
   target: IsCanceled
   prediction_point: booking creation time
   output_dir: outputs/classification
+ final:
+    model: xgboost
+    threshold_rule: max_f1        # max_f1, or recall_target
+    recall_target: 0.60           # used only when threshold_rule is recall_target
+    artifact_dir: artifacts/classification
 
   cleaning:
     drop_duplicates: true
