@@ -59,14 +59,14 @@ streamlit run app/regression.py                                     # Task A: AD
 
 The page reads the saved results in `outputs/classification/` and predicts with the saved final pipeline; it trains nothing.
 
-Live prediction with the three saved models (Logistic Regression, Gaussian NB, XGBoost):
+Live prediction with the six saved models: Member A's Logistic Regression, Gaussian NB and XGBoost (Optuna settings) and Member B's Random Forest, Decision Tree and MLP (random-search settings):
 
 ```bash
 python -m src.classification.live_predict save                                # fit on train, threshold on validation, save artifacts/classification/*.pkl
 python -m src.classification.live_predict predict --input new_bookings.csv    # predict a new CSV or Excel file
 ```
 
-- `save` takes about 10 seconds. The `.pkl` files are git-ignored and must be created on the demo computer.
+- `save` takes about 20 seconds. The `.pkl` files are git-ignored and must be created on the demo computer.
 - `predict` writes every booking's probability and 0/1 prediction for each model to `artifacts/classification/predictions/`. If the file has an `IsCanceled` column, it also prints each model's accuracy, precision, recall, F1, ROC-AUC, PR-AUC and confusion matrix.
 - The file needs the 20 strict columns in the hotel data's format; extra columns are ignored. Raw text (padding, `NULL` agents) is handled, and missing values are filled with the training medians or most common values.
 - The page's Predict tab does the same: one booking through a form, or a whole file through an upload.

@@ -7,7 +7,7 @@ It shows the saved classification results and predicts IsCanceled for a new book
     Final test    per-model metrics, confusion matrices, ROC and PR curves (T9)
     Insights      feature importance and error analysis (T9), strict vs relaxed, PCA, LDA
     Predict       one booking (a form) or a whole new dataset (CSV / Excel upload), with any of
-                  the three saved models (src/classification/live_predict.py)
+                  the six saved models (src/classification/live_predict.py)
 
 Nothing is trained here: every table and figure is read from outputs/classification/, and the
 prediction uses the saved artifacts, as the specification requires.
@@ -164,7 +164,7 @@ NO_MODEL_MESSAGE = ("No saved classification model yet, so predictions are not a
 
 def load_prediction_artifacts(model_name=None):
     """(pipeline, metadata) for the Predict tab, or (None, reason).
-    First choice: Member A's saved models (live_predict.py), the model named here or the
+    First choice: the six saved models (live_predict.py), the model named here or the
     selected XGBoost. Otherwise Member B's final pipeline, if it has been saved."""
     from src.classification.live_predict import SELECTED, load_model, saved_models
     names = saved_models()
