@@ -4,7 +4,7 @@ It shows the saved classification results and predicts IsCanceled for a new book
     Overview      prediction point, features, data cleaning, the selected model
     Comparison    all six models, untuned and tuned (T8)
     Tuning        search spaces and best settings, Optuna vs random search
-    Final test    per-model metrics, confusion matrices, ROC and PR curves (T9)
+    Final test    per-model metrics, confusion matrices, ROC and PR curves (T9), all six models
     Insights      feature importance and error analysis (T9), strict vs relaxed, PCA, LDA
     Predict       one booking (a form) or a whole new dataset (CSV / Excel upload), with any of
                   the six saved models (src/classification/live_predict.py)
@@ -267,12 +267,15 @@ def render_tuning(st, root):
 
 def render_final(st, root, chosen):
     # open on the selected model (XGBoost) when there is one
+    labels = {**MODELS, **OWNER_MODELS}           # all six models
     start = 0
-    if chosen and chosen["selected_model"] in MODELS:
-        start = list(MODELS).index(chosen["selected_model"])
-    name = st.selectbox("Model", list(MODELS), format_func=MODELS.get, index=start, key="final_model")
+    if chosen and chosen["selected_model"] in labels:
+        start = list(labels).index(chosen["selected_model"])
+    name = st.selectbox("Model", list(labels), format_func=labels.get, index=start, key="final_model")
+    tuning = "Optuna" if name in MODELS else "random search"
     st.markdown("Fitted on the training set; the cutoff was chosen on the validation set; the test "
-                "set was used once, after the model was selected.")
+                "set was used once, after the model was selected. "
+                f"Tuned settings: {tuning} (5-fold CV on the training set).")
     st.markdown("**Validation and test**")
     _table(st, final_metrics(root, name), "Run `python -m src.classification.final_evaluation --tuning optuna`.")
     st.markdown("**Cross-validation (5 folds, cutoff 0.5)**")

@@ -1,0 +1,60 @@
+==================================================================================
+Decision Tree: untuned vs tuned with random search
+==================================================================================
+Tuned parameters : criterion=gini, max_depth=14, min_samples_leaf=58, min_samples_split=23
+Untuned          : library default settings
+Preprocessing    : unscaled
+
+1) Cross-validation, 5-fold on the training set (mean +/- std)
+   Metric                    Untuned                 Tuned
+   Accuracy          0.6805 +/- 0.0041       0.7271 +/- 0.0015
+   Precision         0.4737 +/- 0.0066       0.5972 +/- 0.0051
+   Recall            0.4814 +/- 0.0063       0.3089 +/- 0.0239
+   F1-score          0.4775 +/- 0.0063       0.4066 +/- 0.0201
+   ROC-AUC           0.6245 +/- 0.0047       0.7443 +/- 0.0060
+   PR-AUC            0.3873 +/- 0.0042       0.5621 +/- 0.0058
+
+2) Validation set
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.29
+   Accuracy                0.6840            0.7338            0.6631
+   Precision               0.4799            0.6114            0.4670
+   Recall                  0.4983            0.3357            0.7838
+   F1-score                0.4889            0.4334            0.5853
+   ROC-AUC                 0.6320            0.7578            0.7578
+   PR-AUC                  0.3961            0.5833            0.5833
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               5,542                1,704
+     actual canceled          1,583                1,572
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               6,573                  673
+     actual canceled          2,096                1,059
+     tuned @ 0.29 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               4,424                2,822
+     actual canceled            682                2,473
+
+3) FINAL TEST SET, used once
+   Metric          untuned @ 0.50      tuned @ 0.50      tuned @ 0.29
+   Accuracy                0.6901            0.7341            0.6693
+   Precision               0.4893            0.6147            0.4724
+   Recall                  0.5098            0.3297            0.7762
+   F1-score                0.4994            0.4292            0.5873
+   ROC-AUC                 0.6405            0.7583            0.7583
+   PR-AUC                  0.4031            0.5796            0.5796
+   Confusion matrix [rows = actual, columns = predicted]:
+     untuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               2,785                  839
+     actual canceled            773                  804
+     tuned @ 0.50 (default 0.5):
+                      predicted not   predicted canceled
+     actual not               3,298                  326
+     actual canceled          1,057                  520
+     tuned @ 0.29 (chosen on validation):
+                      predicted not   predicted canceled
+     actual not               2,257                1,367
+     actual canceled            353                1,224
+   (ROC-AUC and PR-AUC do not depend on the cutoff.)
