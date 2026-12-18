@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-import src.regression.baseline as baseline
+import src.regression.baseline_M2 as baseline
 import src.regression.pca_analysis as pca_analysis
 
 

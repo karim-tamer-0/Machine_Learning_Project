@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import src.regression.baseline as baseline
+import src.regression.baseline_M2 as baseline
 
 
 def test_regression_metrics_are_exact_for_perfect_predictions():

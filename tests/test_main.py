@@ -31,7 +31,7 @@ def test_unimplemented_task_exits_with_a_message():
 
 
 def test_regression_baseline_is_dispatched(monkeypatch):
-    import src.regression.baseline as baseline
+    import src.regression.baseline_M2 as baseline
 
     called = {}
     monkeypatch.setattr(baseline, "run_baseline_cv", lambda model: called.update(model=model))
@@ -40,7 +40,7 @@ def test_regression_baseline_is_dispatched(monkeypatch):
 
 
 def test_regression_evaluate_is_dispatched(monkeypatch):
-    import src.regression.baseline as baseline
+    import src.regression.baseline_M2 as baseline
 
     called = {}
     monkeypatch.setattr(

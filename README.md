@@ -20,7 +20,6 @@ numeric, categorical = get_features("strict")         # or "relaxed"
 ## Project links
 
 - GitHub repository: https://github.com/karim-tamer-0/Machine_Learning_Project
-- Submitted commit SHA (Milestone 1): `TO BE FILLED AT SUBMISSION`###########!!PLZ DONT FORGET ME!!###########
 
 ## Environment setup
 
