@@ -137,13 +137,6 @@ def cmd_train(args):
     train_final(None if args.model == "all" else args.model)
 
 
-def cmd_predict(args):
-    """Predict IsCanceled for one booking from the saved pipeline (classification)."""
-    _require_task(args, ["classification"])
-    from src.classification.predict import run_predict
-    run_predict(args.input)
-
-
 def cmd_pca(args):
     """Run PCA analysis on the training and validation splits."""
     _require_task(args, ["regression", "classification"])
@@ -170,10 +163,14 @@ def cmd_compare(args):
 
 
 def cmd_predict(args):
-    """Run inference on raw booking records using saved preprocessing and model artifacts."""
-    _require_task(args, ["regression"])
-    from src.inference.regression_inference import run_cli_prediction
-    run_cli_prediction(input_path=args.input, output_path=args.output)
+    """Predict from saved artifacts: IsCanceled (classification) or ADR (regression)."""
+    _require_task(args, ["regression", "classification"])
+    if args.task == "classification":
+        from src.classification.predict import run_predict
+        run_predict(args.input)
+    else:
+        from src.inference.regression_inference import run_cli_prediction
+        run_cli_prediction(input_path=args.input, output_path=args.output)
 
 
 def cmd_cluster(args):
@@ -197,7 +194,7 @@ COMMANDS = {
     "threshold": (cmd_threshold, "decision threshold and class weights (classification)"),
     "lda": (cmd_lda, "LDA vs PCA vs original features (classification)"),
     "train": (cmd_train, "fit and save the final model pipeline (classification)"),
-    "predict": (cmd_predict, "predict from the saved pipeline (classification)"),
+    "predict": (cmd_predict, "predict from saved artifacts (classification: IsCanceled, regression: ADR)"),
     "compare": (cmd_compare, "unified model comparison, selection, and final test-set evaluation"),
 }
 
@@ -219,13 +216,10 @@ def build_parser():
         )
         if name == "predict":
             p.add_argument("--input", default=None,
-                           help="JSON file with one booking (omit to be asked for each field)")
+                           help="JSON (or regression CSV) booking input; omit to use the default/asked fields")
+            p.add_argument("--output", default=None,
+                           help="optional path to save the prediction CSV (regression)")
         p.set_defaults(func=func)
-    pr = sub.add_parser("predict", help="predict ADR using saved preprocessing and model artifacts")
-    pr.add_argument("--task", choices=TASKS, default="regression")
-    pr.add_argument("--input", default=None, help="path to JSON or CSV booking inputs (default: sample booking)")
-    pr.add_argument("--output", default=None, help="optional path to save prediction CSV")
-    pr.set_defaults(func=cmd_predict)
     cl = sub.add_parser("cluster", help="clustering baseline (K-Means, unsupervised)")
     cl.add_argument("--algorithm", default="kmeans", help="clustering algorithm (kmeans)")
     cl.add_argument("--representation", default="v1",
