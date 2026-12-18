@@ -108,17 +108,53 @@ python -m pytest -q --ignore=tests/test_clustering.py
 
 Model results go to `outputs/regression/Milestone 2/` (including `comparison/`). Baseline Linear Regression PCA outputs go to `outputs/regression/pca/`; Hamzah's Random Forest PCA comparison stays in `outputs/regression/Milestone 2/`. Active split data is in `src/data/regression_data/Milestone 2/`.
 
-## Clustering (Task C): baseline, Milestone 1
+## Clustering (Task C): K-Means, GMM, and Agglomerative
 
-- Analysis point: booking creation time. Input: `outputs/Clustering/kmeans_cleaned_scaled.csv` (made by `src/Preprocessing/Clustering/latestpreprocessingkmeans.py`). Outcome columns (IsCanceled, ReservationStatus*, ADR, AssignedRoomType, BookingChanges, DaysInWaitingList) are not inputs.
-- Report: `reports/clustering_milestone1.md`.
+The clustering experiments group hotel bookings using K-Means, Gaussian Mixture Models (GMM), and agglomerative hierarchical clustering. Run commands from the repository root.
+
+### Prepare data for K-Means and GMM
+
+Copy `.env.example` to `.env` and check that `H2_original_dataset` points to `data/H2.csv`. The shared preprocessing step creates the feature matrix and its row-aligned reference data:
 
 ```bash
-python src/Preprocessing/Clustering/latestpreprocessingkmeans.py  # preprocess H2.csv using paths in .env
-python main.py cluster --algorithm kmeans                 # untuned K-Means (k=8), k=2..12 sweep, PCA plot, cluster profile
-python main.py cluster --algorithm kmeans --compare       # same baseline on 4 feature representations
-python -m pytest -q tests/test_clustering.py
+python -m src.Preprocessing.Clustering.kg_preprocessing
 ```
 
-The preprocessing script reads `H2_original_dataset` and writes the feature matrix and scaler to `output_clustering_processing`, both configured in `.env` (see `.env.example`).
-Results go to `outputs/Clustering/` (`*_v1.*` is the team matrix). The fitted model is saved in `artifacts/clustering/` (git-ignored).
+K-Means and GMM use the prepared feature matrix configured by `output_kg_preprocessing`. The reference CSV configured by `reference_kg_preprocessing` is for interpreting clusters only; do not use it as model input. The matrix excludes outcome/post-booking fields such as `IsCanceled`, `ADR`, and reservation status fields. Missing `Children` values are filled with zero, and `Babies` contributes to the merged children feature.
+
+### Run K-Means
+
+```bash
+python src\clustering\kmeans\kmeans_baseline.py
+python src\clustering\kmeans\kmeans_tuned.py
+```
+
+The baseline selects K using distortion, validation Silhouette, and Davies–Bouldin. The tuned run uses Optuna to tune K-Means settings at the selected K. Set `kmeans_baseline_output` and `kmeans_tuned_output` in `.env` to choose their separate output directories.
+
+### Run GMM
+
+```bash
+python src\clustering\gmm\gmm_baseline.py
+python src\clustering\gmm\gmm_tuned.py
+```
+
+The baseline searches component counts and covariance types, selecting by validation log-likelihood. The tuned run uses multi-objective Optuna search. Set `gmm_baseline_output` and `gmm_tuned_output` in `.env` to choose their separate output directories.
+
+### Run Agglomerative clustering
+
+Agglomerative clustering has its own preprocessing pipeline and does not use the K-Means/GMM feature matrix:
+
+```bash
+python -m src.Preprocessing.Clustering.agglomerative_preprocessing
+python -m src.clustering.agglomerative_pipeline
+```
+
+The pipeline runs baseline, grid search, representation ablations, diagnostics, stability analysis, and final artifact generation. It uses a fixed 10,000-booking sample for the hierarchical distance calculations. Preprocessed data and results are written under `outputs/Clustering/agglomerative/`; model artifacts are written under `artifacts/clustering/agglomerative/`.
+
+K-Means and GMM results are written to the output directories configured in `.env` (by default, under `outputs/Clustering/`). Run the clustering tests with:
+
+```bash
+python -m pytest -q tests/test_clustering.py tests/test_agglomerative_clustering.py tests/test_agglomerative_preprocessing.py tests/test_agglomerative_downstream.py
+```
+
+See [reports/clustering_phase2.md](reports/clustering_phase2.md) for the K-Means/GMM results and [reports/agglomerative_spec.md](reports/agglomerative_spec.md) for the agglomerative experiment specification.
