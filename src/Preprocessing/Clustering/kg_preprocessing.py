@@ -35,11 +35,11 @@ from sklearn.preprocessing import RobustScaler
 INPUT_PATH = r"F:\College\3rd Year (Junior)\Semester 5\Introduction to Machine Learning CSE382\ML Project\Repo\Machine_Learning_Project\data\H2.csv"
 
 # Main output: numerical feature matrix for clustering models.
-OUTPUT_PATH = r"F:\tome_mypreprocessing_simplified.csv"
+OUTPUT_PATH = r"F:\College\3rd Year (Junior)\Semester 5\Introduction to Machine Learning CSE382\ML Project\Repo\Machine_Learning_Project\outputs\Clustering\kg_preprocessing.csv"
 
 # Reference output: original, readable booking information aligned row-by-row
 # with OUTPUT_PATH. Use this in the model's REFERENCE_CSV variable.
-REFERENCE_PATH = r"F:\tome_mypreprocessing_reference.csv"
+REFERENCE_PATH = r"F:\College\3rd Year (Junior)\Semester 5\Introduction to Machine Learning CSE382\ML Project\Repo\Machine_Learning_Project\outputs\Clustering\kg_preprocessing_reference.csv"
 
 TOP_N_COUNTRIES = 15
 RARE_CAT_MIN_FRAC = 0.01
