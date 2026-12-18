@@ -9,6 +9,9 @@ Milestone 1 commands:
     python main.py cluster --algorithm kmeans
     python main.py cluster --algorithm kmeans --compare
 
+Application (home page: choose regression, classification or clustering):
+    python main.py app          (same as: streamlit run app/home.py)
+
 Milestone 2 commands (regression uses src/regression/baseline_M2.py,
 reads src/data/regression_data/Milestone 2, writes outputs/regression/Milestone 2):
     python main.py baseline --task regression --model linear_regression
@@ -186,6 +189,16 @@ def cmd_cluster(args):
                                       "silhouette", "davies_bouldin", "min_cluster")})
 
 
+def cmd_app(args):
+    """Open the Streamlit app whose home page lets the user choose the task."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parent / "app" / "home.py"
+    raise SystemExit(subprocess.call([sys.executable, "-m", "streamlit", "run", str(script)]))
+
+
 COMMANDS = {
     "baseline": (cmd_baseline, "untuned baselines with cross-validation (training set)"),
     "evaluate": (cmd_evaluate, "validation-set metrics and figures"),
@@ -220,6 +233,8 @@ def build_parser():
             p.add_argument("--output", default=None,
                            help="optional path to save the prediction CSV (regression)")
         p.set_defaults(func=func)
+    app = sub.add_parser("app", help="open the Streamlit app (home page: choose the task)")
+    app.set_defaults(func=cmd_app)
     cl = sub.add_parser("cluster", help="clustering baseline (K-Means, unsupervised)")
     cl.add_argument("--algorithm", default="kmeans", help="clustering algorithm (kmeans)")
     cl.add_argument("--representation", default="v1",

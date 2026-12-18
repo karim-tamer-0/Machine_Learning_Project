@@ -390,7 +390,9 @@ def render():
     """Build the whole page: title, then one tab per section."""
     import streamlit as st
 
-    st.set_page_config(page_title="Booking cancellation", layout="wide")
+    from src.app.common import set_page_config_once
+
+    set_page_config_once(page_title="Booking cancellation", layout="wide")
     config = load_config()
     root = output_root(config)
     chosen = selection(root)

@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+from src.app.common import set_page_config_once
 from src.data.loader import PROJECT_ROOT
 from src.inference.regression_inference import (
     LEAKAGE_AND_ID_COLS,
@@ -2136,7 +2137,7 @@ def render_selected(st, root):
 def render():
     """Build the six-tab ADR regression dashboard."""
     # Use a wide layout for multi-column tables and metrics.
-    st.set_page_config(page_title="ADR regression", layout="wide")
+    set_page_config_once(page_title="ADR regression", layout="wide")
     # Page title identifies regression task and subteam.
     st.title("ADR regression - Task A / Subteam 1")
     # Short dataset context caption.
