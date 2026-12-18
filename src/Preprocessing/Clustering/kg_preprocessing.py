@@ -46,7 +46,7 @@ OUTPUT_PATH = os.getenv("output_kg_preprocessing")
 # with OUTPUT_PATH. Use this in the model's REFERENCE_CSV variable.
 REFERENCE_PATH = os.getenv("reference_kg_preprocessing")
 
-TOP_N_COUNTRIES = 15
+TOP_N_COUNTRIES = 15 
 RARE_CAT_MIN_FRAC = 0.01
 ONEHOT_WEIGHT = 0.4
 CAP_QUANTILE = 0.995
@@ -166,7 +166,7 @@ print("Rows remaining:", len(df))
 print("\n[2/8] Preparing numeric features...")
 
 numeric = pd.DataFrame(index=df.index)
-
+#changing non-numeric values into numeric ones
 numeric["lead_time"] = pd.to_numeric(df["lead_time"], errors="coerce")
 numeric["adults"] = pd.to_numeric(df["adults"], errors="coerce")
 numeric["special_requests"] = pd.to_numeric(
@@ -192,7 +192,7 @@ numeric["lead_time"] = numeric["lead_time"].clip(
     upper=numeric["lead_time"].quantile(CAP_QUANTILE)
 )
 numeric["special_requests"] = numeric["special_requests"].clip(
-    upper=numeric["special_requests"].quantile(CAP_QUANTILE)
+    upper=numeric["special_requests"].quantile(CAP_QUANTILE) #the 99th percentile
 )
 numeric["adults"] = numeric["adults"].clip(upper=4)
 numeric["children_merged"] = numeric["children_merged"].clip(upper=4)
