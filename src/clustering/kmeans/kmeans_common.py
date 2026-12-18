@@ -42,7 +42,7 @@ def split_data(X, seed):
 def scale_data(train, val, test, all_data, enabled):
     if not enabled:
         return train, val, test, all_data, None
-    binary = np.array([
+    binary = np.array([  #to identify binary columns, finally it will be like this binary[true,false,true,...etc]
         np.isin(np.unique(train[:, j]), [0, 1]).all()
         for j in range(train.shape[1])
     ])
@@ -72,9 +72,9 @@ def distortion(model, X):
 def metrics(model, X, sample_size, seed):
     labels = model.predict(X)
     if len(np.unique(labels)) < 2:
-        sil, dbi = np.nan, np.nan
+        sil, dbi = np.nan, np.nan #if the number of clusters is less than 2 then the sil and dbi are nan
     else:
-        sil = silhouette_score(X, labels, sample_size=min(sample_size, len(X)),
+        sil = silhouette_score(X, labels, sample_size=min(sample_size, len(X)), #make sure sil does not add rows
                                 random_state=seed)
         dbi = davies_bouldin_score(X, labels)
     return {"silhouette": float(sil), "dbi": float(dbi),
