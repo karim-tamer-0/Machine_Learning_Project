@@ -66,7 +66,7 @@ def main():
         if counts.min() / len(labels) * 100 < MIN_COMPONENT_PERCENT:
             raise optuna.TrialPruned()
         X_metric = X_val
-        y_metric = labels
+        y_metric = labels#
         if len(X_metric) > METRIC_SAMPLE_SIZE:
             rng = np.random.default_rng(RANDOM_STATE)
             ix = np.sort(rng.choice(len(X_metric), METRIC_SAMPLE_SIZE, replace=False))
