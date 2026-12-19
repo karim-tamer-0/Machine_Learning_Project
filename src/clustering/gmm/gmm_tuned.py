@@ -60,7 +60,7 @@ def main():
             warnings.simplefilter("ignore")
             model.fit(X_train)
         if not model.converged_:
-            raise optuna.TrialPruned() 
+            raise optuna.TrialPruned() #
         labels = model.predict(X_val)
         counts = np.bincount(labels, minlength=params["n_components"])
         if counts.min() / len(labels) * 100 < MIN_COMPONENT_PERCENT:
