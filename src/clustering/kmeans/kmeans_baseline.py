@@ -2,6 +2,11 @@
 Generic K-Means baseline. Select K by voting across distortion elbow,
 validation Silhouette and validation Davies-Bouldin.
 """
+"""train data is used to choose k
+validation data used to run different k
+test data is used to give scores to chosen k
+full data to produce output """
+
 
 from pathlib import Path
 import pandas as pd
