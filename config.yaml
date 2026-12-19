@@ -14,6 +14,7 @@ classification:
     model: xgboost
     threshold_rule: max_f1        # max_f1, or recall_target
     recall_target: 0.60           # used only when threshold_rule is recall_target
+    tuning_dir: tuning_optuna
     artifact_dir: artifacts/classification
 
   cleaning:

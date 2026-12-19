@@ -1,0 +1,22 @@
+{
+  "LeadTime": 120,
+  "ArrivalDateWeekNumber": 29,
+  "ArrivalDateDayOfMonth": 15,
+  "StaysInWeekendNights": 1,
+  "StaysInWeekNights": 3,
+  "Adults": 2,
+  "Children": 0,
+  "Babies": 0,
+  "IsRepeatedGuest": 0,
+  "PreviousCancellations": 0,
+  "PreviousBookingsNotCanceled": 0,
+  "ADR": 110.0,
+  "ArrivalDateMonth": "July",
+  "Meal": "BB",
+  "MarketSegment": "Online TA",
+  "DistributionChannel": "TA/TO",
+  "ReservedRoomType": "A",
+  "CustomerType": "Transient",
+  "Agent": "9",
+  "Company": "NoCompany"
+}

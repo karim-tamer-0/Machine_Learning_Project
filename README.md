@@ -20,7 +20,21 @@ numeric, categorical = get_features("strict")         # or "relaxed"
 ## Project links
 
 - GitHub repository: https://github.com/karim-tamer-0/Machine_Learning_Project
-- Submitted commit SHA (Milestone 2): `TO BE FILLED AT SUBMISSION`
+- Submitted commit SHA (Milestone 2): `$Format:%H$` (filled in automatically inside the submission ZIP; on GitHub it still shows the placeholder)
+
+### Submission ZIP
+
+Build the ZIP from the committed `main` branch, so it contains exactly the submitted commit:
+
+```bash
+git checkout main
+git pull
+git archive --format=zip --output=Machine_Learning_Project_M2.zip HEAD
+```
+
+- Only committed files go in, so `.venv/`, `.env` and local caches are left out.
+- `.gitattributes` leaves out trained model files (`*.pkl`, `*.joblib`, `artifacts/`), as the project description requires. Regenerate them with the commands below before the discussion.
+- The README inside the ZIP gets the exact commit SHA in place of the Milestone 2 placeholder above.
 
 ## Environment setup
 

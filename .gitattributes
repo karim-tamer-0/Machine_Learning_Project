@@ -1,0 +1,10 @@
+# Used only when the submission ZIP is built with `git archive` (see "Submission ZIP" in README.md).
+
+# The project description says the ZIP must not contain trained model files or
+# fitted pipelines, so leave them out. They stay in the repository and on disk.
+*.pkl export-ignore
+*.joblib export-ignore
+artifacts/** export-ignore
+
+# Write the exact commit SHA of the submitted version into README.md inside the ZIP.
+README.md export-subst

@@ -62,14 +62,6 @@ def build_pipeline(rf_params, variance_target=None):
     """Return the unfitted pipeline: forest on original features, or on PCA scores."""
     if variance_target is None:
         return Pipeline([("model", build_model(**rf_params))])
-    # [LEAKAGE CONTROL] Wrapping steps inside sklearn.pipeline.Pipeline guarantees that
-    # VarianceThreshold, StandardScaler, and PCA learn statistics ONLY on X_train during
-    # .fit(), and apply .transform() strictly without refitting on X_val during .predict().
-    # [ML CONCEPT] Why each pre-PCA step is needed on top of Regression_M2.py splits:
-    # 1. VarianceThreshold(0.0): removes any zero-variance column on train to prevent /0.
-    # 2. StandardScaler(): Regression_M2 scaled numericals (std~1) but left 35 one-hot
-    #    dummies as 0/1 (std < 0.5). Because PCA maximizes variance, re-standardizing all 57
-    #    columns puts binary dummies and continuous features on equal variance footing.
     # 3. PCA(n_components=float, svd_solver="full"): runs exact SVD and retains the fewest
     #    orthogonal components k whose cumulative explained variance >= variance_target
     #    (yielding k = 31, 37, 42, 47 components for 80%, 90%, 95%, 99% on B+D train).
@@ -127,14 +119,6 @@ def run_pca_comparison(variance_targets=VARIANCE_TARGETS, tuned_params=None,
             print(f"{config_name:20s} {representation:22s} k={n_components:2d} "
                   f"val R2={val_metrics['R2']:.4f} MAE={val_metrics['MAE']:.3f}")
 
-    # [ML CONCEPT - KEY DISCUSSION TAKEAWAY] Why PCA hurts Random Forest (tuned val R2 drops
-    # from 0.8300 on 57 original features to 0.7408 at 99% / 47 PCs, and 0.6877 at 80% / 31 PCs):
-    # 1. Axis-aligned vs rotated splits: CART trees split one coordinate at a time (x_j <= t),
-    #    cleanly isolating binary room/segment dummies and calendar thresholds. PCA mixes
-    #    features into dense rotated combinations (PCs), forcing inefficient staircase splits.
-    # 2. Unsupervised objective: PCA preserves maximum X variance (correlations among one-hot
-    #    dummies), not target (ADR) predictive power, so dropping 1-5% variance discards rare
-    #    room-type/segment signals that drive high ADR bookings.
     table = pd.DataFrame(rows)
     baseline_rows = table[table["representation"] == "original features"].set_index("config")
     # Negative R2 change and positive RMSE change measure performance lost by PCA compression.
