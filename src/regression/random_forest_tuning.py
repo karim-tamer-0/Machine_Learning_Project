@@ -36,8 +36,6 @@ from src.regression.random_forest import CV_FOLDS, MODEL_NAME, RANDOM_STATE, bui
 # =====================================================================
 # SECTION 1: SEARCH BUDGET, OPTIMISATION METRIC & HYPERPARAMETER SPACE
 # =====================================================================
-# [DESIGN CHOICE] RandomizedSearchCV with N_ITER=15 (15 configs x 5 folds = 75 fits)
-# is used instead of GridSearchCV: an exhaustive grid over 5 hyperparameters would need
 # thousands of expensive forest fits on 35k rows, while random sampling explores wider.
 N_ITER = 15
 # [DESIGN CHOICE] Optimize RMSE because CART regression trees minimize squared error and
@@ -45,15 +43,6 @@ N_ITER = 15
 OPTIMISATION_METRIC = "RMSE"
 ARTIFACT_DIR = PROJECT_ROOT / "artifacts"
 
-# [VARIABLE / PARAM] Note: scipy.stats.randint(low, high) is half-open [low, high),
-# so it samples integers uniformly from `low` up to `high - 1` inclusive:
-# - n_estimators [100..300]: number of trees (more trees reduce variance; best=157).
-# - max_depth [8..40]: cap on tree depth to regularize unpruned baseline trees (best=37).
-# - min_samples_leaf [1..10]: min bookings per leaf; smooths outlier leaves (best=2).
-# - min_samples_split [2..20]: min bookings needed to split an internal node (best=2).
-# - max_features [0.3, 0.5, 0.7, 1.0]: fraction of 57 features tested per split.
-# [ML CONCEPT] Feature subsampling (max_features < 1.0, best=0.5 ~ 28 features/split)
-# decorrelates trees so dominant predictors don't monopolize every tree's root split.
 SEARCH_SPACE = {
     "n_estimators": randint(100, 301),
     "max_depth": randint(8, 41),

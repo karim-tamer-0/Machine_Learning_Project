@@ -24,9 +24,6 @@ input_path = os.path.join(project_root, "src", "data", "All_models_data.csv")
 output_dir = os.path.join(project_root, "src", "data", "regression_data", "Milestone 2")
 artifacts_dir = os.path.join(project_root, "artifacts")
 
-# [DESIGN CHOICE] MIN_VALID_ADR = 11.25 is the IQR lower fence (Q1 - 1.5 * IQR) from EDA
-# (see ADR_noise_check.py). Drops 90 implausible near-zero rates (mean ~$5.3, max $10.0)
-# that reflect symbolic/complimentary entries rather than real hotel room pricing.
 MIN_VALID_ADR = 11.25
 # [VARIABLE / PARAM] Allows switching engineered feature groups via env var for ablations;
 # defaults to ("B", "D") -> 5 calendar features added to the 52 base predictors = 57 total.
@@ -54,18 +51,13 @@ for col in str_cols:
 # Convert literal "NULL"/"nan" text markers into true pandas missing values (<NA>).
 df = df.replace(["NULL", " NULL", "nan"], pd.NA)
 
-# [DESIGN CHOICE] Agent and Company are arbitrary ID codes with high cardinality and many
-# missing Company values. Collapsing them into 0/1 flags (HasAgent, HasCompany) preserves
-# whether a booking came via an agency or corporate account without exploding one-hot width.
+
 df["HasAgent"] = df["Agent"].notna().astype(int)
 df["HasCompany"] = df["Company"].notna().astype(int)
 
 # =====================================================================
 # SECTION 3: DROP TARGET-LEAKAGE & RAW ID COLUMNS
 # =====================================================================
-# [LEAKAGE CONTROL] Prediction point = booking creation time.
-# Anything recorded AFTER the reservation is created would not exist at inference time
-# and leaks future outcomes into ADR prediction, so all post-booking columns are dropped.
 columns_to_drop = [
     "IsCanceled",             # Leakage: Future cancellation outcome (Task B target)
     "ReservationStatus",      # Leakage: Final checkout/cancel status
@@ -82,13 +74,9 @@ print("2. Shape after dropping leakage & ID columns:", df.shape)
 # =====================================================================
 # SECTION 4: EXTREME OUTLIER REMOVAL & PRE-SPLIT DEDUPLICATION
 # =====================================================================
-# [DESIGN CHOICE] Remove the single corrupted H2 row with ADR = 5400 (> 1000). Leaving an
-# extreme label outlier heavily distorts squared-error losses (MSE/RMSE) in regression.
-# High legitimate ADRs (up to ~510) are kept; train-only caps (300/350) did not help.
 df = df[df["ADR"] <= 1000]
 
-# [LEAKAGE CONTROL] Deduplicate BEFORE splitting so identical booking rows cannot land
-# in both Train and Validation/Test (which would artificially inflate validation scores).
+
 df = df.drop_duplicates().reset_index(drop=True)
 print("3. Shape after removing ADR > 1000 outlier and duplicates:", df.shape)
 
@@ -107,10 +95,6 @@ df["ArrivalDateMonth"] = df["ArrivalDateMonth"].map(month_map)
 # Fill any remaining missing Country values with the training/cleaned mode.
 df["Country"] = df["Country"].fillna(df["Country"].mode()[0])
 
-# [DESIGN CHOICE] Group ~150+ rare countries outside the top 10 into "Other" (11 levels)
-# to prevent sparse, noisy one-hot dummy columns.
-# [LEAKAGE CONTROL] Re-run drop_duplicates() immediately after grouping: collapsing two
-# rare country codes into "Other" can make previously distinct rows identical pre-split.
 top_10_countries = df["Country"].value_counts().nlargest(10).index
 df["Country"] = df["Country"].where(df["Country"].isin(top_10_countries), "Other")
 df = df.drop_duplicates().reset_index(drop=True)
@@ -143,10 +127,7 @@ df.to_csv(os.path.join(output_dir, "regression_cleaned.csv"), index=False)
 X = df.drop(columns=["ADR"])
 y = df["ADR"]
 
-# [ML CONCEPT] Two-stage split with fixed seed=42 for exact reproducibility:
-# Stage 1: Hold out 15% locked Test (7,571 rows), leaving 85% in X_temp.
-# Stage 2: Take 0.1765 of 85% (0.85 * 0.1765 ~= 15.0%) for Validation (7,573 rows),
-#          leaving 70% for Training (35,329 rows).
+
 X_temp, X_test, y_temp, y_test = train_test_split(X, y, test_size=0.15, random_state=42)
 X_train, X_val, y_train, y_val = train_test_split(X_temp, y_temp, test_size=0.1765, random_state=42)
 
@@ -167,18 +148,12 @@ categorical_cols = [
 ]
 numerical_cols = [col for col in X_train.columns if col not in categorical_cols]
 
-# [ML CONCEPT] OneHotEncoder fitted on X_train ONLY:
-# - drop="first": removes 1 reference category per column to avoid the dummy-variable trap
-#   (perfect multicollinearity) in linear models; expands 7 cols -> 35 binary dummies.
-# - sparse_output=False: returns a dense array for easy DataFrame wrapping.
-# - handle_unknown="ignore": encodes unseen val/test/production categories as all zeros.
+
 encoder = OneHotEncoder(drop="first", sparse_output=False, handle_unknown="ignore")
 encoder.fit(X_train[categorical_cols])
 
 # [ML CONCEPT] StandardScaler fitted on X_train ONLY: computes z = (x - mean_train) / std_train.
-# [DESIGN CHOICE] Tree models (Random Forest, XGBoost) are scale-invariant, so scaling
-# neither helps nor hurts RF, while letting Linear models, PCA, RF, and XGBoost share
-# one unified, leak-free feature matrix (22 scaled numeric + 35 one-hot = 57 features).
+# [DESIGN CHOICE] Tree models (Random Forest, XGBoost) are scale-invariant
 scaler = StandardScaler()
 scaler.fit(X_train[numerical_cols])
 
