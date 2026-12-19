@@ -1,14 +1,9 @@
-"""Streamlit page for Task C: clustering (K-Means, GMM, Agglomerative).
+"""Clustering page (Task C): view the saved clustering analysis.
 
-It shows the saved clustering results; nothing is trained here:
-    Overview         every algorithm, baseline vs tuned, in one table
-    K-Means          K selection, Optuna tuning, cluster sizes, PCA plots
-    GMM              component search, multi-objective tuning, PCA plots
-    Agglomerative    grid search, dendrogram, PCA plot, final model
-    Cluster profiles what the clusters look like (booking characteristics)
-    Method & leakage which features were used and why, and how to regenerate everything
+The page only READS results that the clustering scripts already saved in
+``outputs/Clustering/``. It trains nothing, so it opens in a second.
 
-Run from the repo root:   streamlit run app/clustering.py   (or open it from app/home.py)
+Run from the repo root:   streamlit run app/clustering.py
 """
 import json
 import re
@@ -16,440 +11,593 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.data.loader import PROJECT_ROOT
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+OUT = PROJECT_ROOT / "outputs" / "Clustering"
+AGG = OUT / "agglomerative"
+KMEANS = OUT / "kmeans"
+GMM = OUT / "gmm"
 
-CLUSTER_ROOT = PROJECT_ROOT / "outputs" / "Clustering"
-KMEANS_DIR = CLUSTER_ROOT / "kmeans"
-GMM_DIR = CLUSTER_ROOT / "gmm"
-AGGLO_DIR = CLUSTER_ROOT / "agglomerative"
-
-# Columns of agglomerative/final/cluster_profiles.csv shown on the profile tab, with headings
-AGGLO_PROFILE_COLUMNS = {
-    "cluster": "Cluster", "n_rows": "Bookings", "share": "Share",
-    "mean_LeadTime": "Mean lead time (days)", "mean_ADR": "Mean ADR",
-    "mean_Adults": "Mean adults", "mean_TotalNights": "Mean nights",
-    "share_HasChildren": "Share with children", "share_HasWeekendNight": "Share with a weekend night",
-    "share_IsPRT": "Share from Portugal", "top_ArrivalDateMonth": "Top arrival month",
-    "top_Meal": "Top meal", "top_MarketSegment": "Top market segment",
-    "top_ReservedRoomType": "Top room type", "top_CustomerType": "Top customer type",
-    "top_Country": "Top country",
+# The command that regenerates each group of results (shown when a file is missing).
+REGEN = {
+    "agglomerative": "python -m src.clustering.agglomerative_pipeline",
+    "kmeans": "python src/clustering/kmeans/kmeans_baseline.py  and  python src/clustering/kmeans/kmeans_tuned.py",
+    "gmm": "python src/clustering/gmm/gmm_baseline.py  and  python src/clustering/gmm/gmm_tuned.py",
 }
-# Features of the K-Means reference profile worth showing (the file holds all 31 source columns)
-KMEANS_PROFILE_FEATURES = ["lead_time", "adults", "children", "stays_in_weekend_nights",
-                           "stays_in_week_nights", "arrival_date_month", "meal", "country",
-                           "market_segment", "customer_type", "reserved_room_type",
-                           "total_of_special_requests", "adr"]
+
+SELECTED_WEIGHTING = "variance_matched"
 
 
-# ----------------------------------------------------------------------------- data access
+# ----------------------------------------------------------------------------- loading
 def read_csv(path, **kwargs):
-    """A saved table, or None when the step that writes it has not been run yet."""
+    """A CSV as a table, or None when the file is missing."""
     path = Path(path)
     return pd.read_csv(path, **kwargs) if path.exists() else None
 
 
 def read_json(path):
-    """A saved JSON file as a dict, or None when it doesn't exist yet."""
     path = Path(path)
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def read_text(path):
-    """A saved text file, or None when it doesn't exist yet."""
     path = Path(path)
     return path.read_text(encoding="utf-8") if path.exists() else None
 
 
-def parse_kmeans_summary(text):
-    """Pull the headline numbers out of a K-Means summary.txt (baseline or tuned).
-
-    The tuned file prints a baseline/tuned table; the tuned row is used there. Returns None when
-    the file is missing. Entries that are not in the file are left out of the dict.
-    """
-    if not text:
-        return None
-    out = {}
-    for key, pattern in (("rows", r"Rows:\s*([\d,]+)"), ("features", r"Features used:\s*(\d+)"),
-                         ("k", r"Selected K:\s*(\d+)")):
-        found = re.search(pattern, text)
-        if found:
-            out[key] = int(found.group(1).replace(",", ""))
-    params = re.search(r"Selected parameters:\s*(\{.*\})", text)
-    if params:
-        out["params"] = params.group(1)
-    tuned = re.search(r"^\s*tuned\s+([\d.]+)\s+([\d.]+)", text, flags=re.MULTILINE)
-    if tuned:
-        out["silhouette"], out["davies_bouldin"] = float(tuned.group(1)), float(tuned.group(2))
-    else:
-        sil = re.search(r"Silhouette:\s*(-?[\d.]+)", text)
-        dbi = re.search(r"Davies-Bouldin:\s*(-?[\d.]+)", text)
-        if sil and dbi:
-            out["silhouette"], out["davies_bouldin"] = float(sil.group(1)), float(dbi.group(1))
-    return out
+def _rel(path):
+    try:
+        return str(Path(path).relative_to(PROJECT_ROOT))
+    except ValueError:
+        return str(path)
 
 
-def gmm_summary(folder):
-    """First row of a GMM results_summary.csv as a dict (components, covariance, metrics)."""
-    table = read_csv(Path(folder) / "results_summary.csv")
-    if table is None or table.empty:
-        return None
-    row = table.iloc[0].to_dict()
-    row["components"] = row.get("components", row.get("n_components"))
-    row["covariance"] = row.get("covariance", row.get("covariance_type"))
-    return row
-
-
-def agglomerative_final():
-    """model_summary.json of the deployed agglomerative model, or None."""
-    return read_json(AGGLO_DIR / "final" / "model_summary.json")
-
-
-def agglomerative_rows():
-    """(baseline row, tuned row) of the agglomerative model for the selected weighting."""
-    summary = agglomerative_final()
-    weighting = summary["selected_weighting"] if summary else None
-    baseline = read_csv(AGGLO_DIR / "baseline" / "baseline_metrics.csv")
-    final = read_csv(AGGLO_DIR / "final" / "final_metrics.csv")
-    base_row = None
-    if baseline is not None and not baseline.empty:
-        chosen = baseline[baseline["weighting"] == weighting] if weighting else baseline
-        base_row = (chosen if not chosen.empty else baseline).iloc[0].to_dict()
-    tuned_row = final.iloc[0].to_dict() if final is not None and not final.empty else None
-    return base_row, tuned_row
-
-
-def overview_table():
-    """One row per algorithm and version (baseline / tuned) with its test metrics.
-
-    Returns None when no clustering result exists at all.
-    """
-    rows = []
-    for version, folder in (("Baseline", "baseline"), ("Tuned", "tuned")):
-        info = parse_kmeans_summary(read_text(KMEANS_DIR / folder / "summary.txt"))
-        if info and "silhouette" in info:
-            rows.append({"Algorithm": "K-Means", "Version": version, "Clusters": info.get("k"),
-                         "Settings": info.get("params", "k-means++ defaults, K chosen by votes"),
-                         "Silhouette": info["silhouette"], "Davies-Bouldin": info["davies_bouldin"],
-                         "Bookings": info.get("rows")})
-    for version, folder in (("Baseline", "baseline"), ("Tuned", "tuned")):
-        info = gmm_summary(GMM_DIR / folder)
-        if info:
-            rows.append({"Algorithm": "GMM", "Version": version, "Clusters": info["components"],
-                         "Settings": f"covariance = {info['covariance']}",
-                         "Silhouette": info["silhouette"], "Davies-Bouldin": info["davies_bouldin"],
-                         "Bookings": None})
-    base, tuned = agglomerative_rows()
-    if base:
-        rows.append({"Algorithm": "Agglomerative", "Version": "Baseline", "Clusters": base.get("k"),
-                     "Settings": f"{base.get('linkage')} linkage, {base.get('metric')} distance",
-                     "Silhouette": base.get("silhouette"), "Davies-Bouldin": base.get("davies_bouldin"),
-                     "Bookings": None})
-    if tuned:
-        rows.append({"Algorithm": "Agglomerative", "Version": "Tuned", "Clusters": tuned.get("k"),
-                     "Settings": f"{tuned.get('linkage')} linkage, {tuned.get('metric')} distance",
-                     "Silhouette": tuned.get("silhouette"), "Davies-Bouldin": tuned.get("davies_bouldin"),
-                     "Bookings": tuned.get("n_assigned_full")})
-    return pd.DataFrame(rows) if rows else None
-
-
-def kmeans_profile(folder):
-    """K-Means reference profile as a feature x cluster table of the main booking features."""
-    table = read_csv(Path(folder) / "reference_profile.csv")
-    if table is None:
-        return None
-    wide = table.pivot(index="feature", columns="cluster", values="typical_value_or_mean")
-    keep = [f for f in KMEANS_PROFILE_FEATURES if f in wide.index]
-    wide = wide.loc[keep]
-    wide.columns = [f"Cluster {c}" for c in wide.columns]
-    return wide.reset_index().rename(columns={"feature": "Feature"})
-
-
-def gmm_profile(folder):
-    """GMM reference profile as a feature x cluster table (medians / most common values)."""
-    table = read_csv(Path(folder) / "reference_cluster_profile.csv")
-    if table is None:
-        return None
-    table = table.rename(columns={table.columns[0]: "Feature"})
-    keep = [f for f in KMEANS_PROFILE_FEATURES if f in set(table["Feature"])]
-    table = table[table["Feature"].isin(keep)].set_index("Feature").loc[keep].reset_index()
-    return table.rename(columns={c: f"Cluster {c}" for c in table.columns if c != "Feature"})
-
-
-def agglomerative_profile():
-    """Per-cluster profile of the final agglomerative model with readable headings."""
-    table = read_csv(AGGLO_DIR / "final" / "cluster_profiles.csv")
-    if table is None:
-        return None
-    clusters = table[table["row_type"] == "cluster"].copy()
-    clusters["cluster"] = clusters["cluster"].astype(int)
-    keep = [c for c in AGGLO_PROFILE_COLUMNS if c in clusters]
-    return clusters[keep].rename(columns=AGGLO_PROFILE_COLUMNS)
-
-
-def posthoc_cancellation():
-    """Cancellation rate per agglomerative cluster, a post-hoc description (never a model input)."""
-    table = read_csv(AGGLO_DIR / "final" / "posthoc_outcome_summary.csv")
-    if table is None:
-        return None
-    clusters = table[table["row_type"] == "cluster"].copy()
-    clusters["cluster"] = clusters["cluster"].astype(int)
-    return clusters[["cluster", "n_rows", "cancellation_rate"]].rename(
-        columns={"cluster": "Cluster", "n_rows": "Bookings", "cancellation_rate": "Cancellation rate"})
-
-
-def agglomerative_candidates(weighting=None):
-    """Grid-search candidates of the selected weighting, best silhouette first."""
-    table = read_csv(AGGLO_DIR / "grid_search" / "grid_search_candidates.csv")
-    if table is None:
-        return None
-    if weighting is None:
-        summary = agglomerative_final()
-        weighting = summary["selected_weighting"] if summary else None
-    if weighting:
-        table = table[table["weighting"] == weighting]
-    keep = ["linkage", "metric", "k", "silhouette", "davies_bouldin", "calinski_harabasz",
-            "min_cluster_share", "valid", "selected"]
-    return table[[c for c in keep if c in table]].sort_values("silhouette", ascending=False)
-
-
-# ----------------------------------------------------------------------------- page
 def _image(st, path, caption=None):
-    """Show a saved figure, or a note when it hasn't been generated yet."""
     if Path(path).exists():
         st.image(str(path), caption=caption, width="stretch")
     else:
-        st.caption(f"Not generated yet: {Path(path).relative_to(PROJECT_ROOT)}")
+        st.caption(f"Not generated yet: {_rel(path)}")
 
 
-def _table(st, table, missing):
-    """Show a table, or the `missing` message when it hasn't been generated yet."""
-    if table is None or (hasattr(table, "empty") and table.empty):
-        st.info(missing)
+def _table(st, table, missing_path, key="agglomerative", hide_index=True):
+    if table is None:
+        st.info(f"Not generated yet: `{_rel(missing_path)}`. Run `{REGEN[key]}`.")
     else:
-        st.dataframe(table, width="stretch", hide_index=True)
+        st.dataframe(table, width="stretch", hide_index=hide_index)
 
 
+def _as_bool(series):
+    return series.astype(str).str.lower().eq("true")
+
+
+# ----------------------------------------------------------------------------- comparison
+def _parse_summary(text):
+    """Pull 'Selected K' and the tuned parameters out of the K-Means summary.txt."""
+    if not text:
+        return {}
+    found = {}
+    k = re.search(r"Selected K:\s*(\d+)", text)
+    if k:
+        found["k"] = int(k.group(1))
+    params = re.search(r"Selected parameters:\s*(\{.*\})", text)
+    if params:
+        found["params"] = params.group(1)
+    return found
+
+
+def agglomerative_rows():
+    """Baseline and tuned rows for the selected weighting."""
+    table = read_csv(AGG / "final" / "baseline_vs_tuned.csv")
+    if table is None:
+        return []
+    table = table[table["weighting"] == SELECTED_WEIGHTING]
+    rows = []
+    for _, r in table.iterrows():
+        rows.append({
+            "Algorithm": "Agglomerative",
+            "Version": "Baseline" if r["model_role"] == "baseline" else "Tuned",
+            "Settings": f"{r['linkage']} linkage, {r['metric']} distance",
+            "Clusters (k)": int(r["k"]),
+            "Silhouette": r["silhouette"],
+            "Davies-Bouldin": r["davies_bouldin"],
+            "Calinski-Harabasz": r["calinski_harabasz"],
+            "Measured on": "10,000-row sample",
+        })
+    return rows
+
+
+def kmeans_rows():
+    comparison = read_csv(KMEANS / "tuned" / "test_comparison.csv")
+    if comparison is None:
+        return []
+    base = _parse_summary(read_text(KMEANS / "baseline" / "summary.txt"))
+    tuned = _parse_summary(read_text(KMEANS / "tuned" / "summary.txt"))
+    rows = []
+    for _, r in comparison.iterrows():
+        is_base = r["model"] == "baseline"
+        info = base if is_base else tuned
+        rows.append({
+            "Algorithm": "K-Means",
+            "Version": "Baseline" if is_base else "Tuned",
+            "Settings": "default settings" if is_base else info.get("params", ""),
+            "Clusters (k)": info.get("k"),
+            "Silhouette": r["silhouette"],
+            "Davies-Bouldin": r["dbi"],
+            "Calinski-Harabasz": None,
+            "Measured on": "held-out test split",
+        })
+    return rows
+
+
+def gmm_rows():
+    rows = []
+    base = read_csv(GMM / "baseline" / "results_summary.csv")
+    tuned = read_csv(GMM / "tuned" / "results_summary.csv")
+    if base is not None:
+        r = base.iloc[0]
+        rows.append({
+            "Algorithm": "GMM", "Version": "Baseline",
+            "Settings": f"{r['covariance']} covariance",
+            "Clusters (k)": int(r["components"]),
+            "Silhouette": r["silhouette"], "Davies-Bouldin": r["davies_bouldin"],
+            "Calinski-Harabasz": r["calinski_harabasz"], "Measured on": "held-out test split",
+        })
+    if tuned is not None:
+        r = tuned.iloc[0]
+        rows.append({
+            "Algorithm": "GMM", "Version": "Tuned",
+            "Settings": f"{r['covariance_type']} covariance, init={r['init_params']}, n_init={int(r['n_init'])}",
+            "Clusters (k)": int(r["n_components"]),
+            "Silhouette": r["silhouette"], "Davies-Bouldin": r["davies_bouldin"],
+            "Calinski-Harabasz": r["calinski_harabasz"], "Measured on": "held-out test split",
+        })
+    return rows
+
+
+def comparison_table():
+    """One table: every algorithm, baseline and tuned, side by side."""
+    rows = agglomerative_rows() + kmeans_rows() + gmm_rows()
+    return pd.DataFrame(rows) if rows else None
+
+
+# ----------------------------------------------------------------------------- cluster descriptions
+def describe_cluster(row, population):
+    """A one-sentence plain-English description of one cluster profile row."""
+    def top(name):
+        return f"{row[f'top_{name}']} ({row[f'share_top_{name}']:.0%})"
+
+    return (
+        f"{row['share']:.0%} of bookings. Mostly {top('MarketSegment')} bookings, meal {top('Meal')}, "
+        f"room {top('ReservedRoomType')}, {top('CustomerType')} customers, top country {top('Country')}. "
+        f"Median lead time {row['median_LeadTime']:.0f} days (all bookings: {population['median_LeadTime']:.0f}), "
+        f"median ADR {row['median_ADR']:.0f} (all: {population['median_ADR']:.0f}), "
+        f"{row['share_HasChildren']:.0%} with children."
+    )
+
+
+def cluster_descriptions(profiles):
+    population = profiles[profiles["row_type"] == "population"].iloc[0]
+    clusters = profiles[profiles["row_type"] == "cluster"]
+    return [(int(r["cluster"]), describe_cluster(r, population)) for _, r in clusters.iterrows()]
+
+
+def profile_display(profiles):
+    """The profile table with friendlier column names and rounded numbers."""
+    keep = {
+        "cluster": "Cluster", "n_rows": "Bookings", "share": "Share",
+        "median_LeadTime": "Median lead time", "median_ADR": "Median ADR",
+        "mean_Adults": "Mean adults", "median_TotalNights": "Median nights",
+        "share_HasChildren": "With children", "share_IsPRT": "From Portugal",
+        "top_MarketSegment": "Top market segment", "top_Meal": "Top meal",
+        "top_ReservedRoomType": "Top room", "top_CustomerType": "Top customer type",
+        "top_Country": "Top country",
+    }
+    table = profiles[[c for c in keep if c in profiles.columns]].rename(columns=keep)
+    table["Cluster"] = table["Cluster"].apply(lambda v: "All bookings" if pd.isna(v) else str(int(v)))
+    return table.round(2)
+
+
+# ----------------------------------------------------------------------------- tabs
 def render_overview(st):
-    st.subheader("Three algorithms, each baseline vs tuned")
-    table = overview_table()
-    _table(st, table, "No clustering results found in outputs/Clustering/. Run the clustering "
-                      "commands on the 'Method & leakage' tab first.")
+    st.markdown(
+        "**Goal.** Find natural groups (segments) of City Hotel bookings **without using any answer column**. "
+        "The algorithms only see booking-time facts such as lead time, stay length, meal, market segment and "
+        "country. Cancellation is never given to them; it is shown later, only to describe the clusters."
+    )
+    st.markdown(
+        "**Three algorithms, each compared before and after tuning:** K-Means, Agglomerative "
+        "(hierarchical) clustering and Gaussian Mixture Model (GMM)."
+    )
+    summary = read_json(AGG / "final" / "model_summary.json")
+    if summary:
+        cfg = summary["config"]
+        st.success(
+            f"Final Agglomerative model: **{cfg['linkage']} linkage, {cfg['metric']} distance, "
+            f"k = {cfg['k']}** (weighting: {summary['selected_weighting']})."
+        )
+    table = comparison_table()
     if table is not None:
-        best = table.dropna(subset=["Silhouette"]).sort_values("Silhouette", ascending=False).iloc[0]
-        st.metric("Highest silhouette", f"{best['Silhouette']:.3f}",
-                  f"{best['Algorithm']} ({best['Version'].lower()}), {int(best['Clusters'])} clusters",
-                  delta_color="off")
-    st.caption(
-        "Silhouette: higher is better. Davies-Bouldin: lower is better. K-Means and GMM are scored on a "
-        "held-out test part of the same 40-feature matrix (53,055 bookings). Agglomerative uses its own "
-        "preprocessing and a fixed 10,000-booking sample for the distance calculations, so its numbers "
-        "describe a different feature matrix. Compare baseline vs tuned within one algorithm; "
-        "comparing across algorithms is only indicative. All three scores are low (silhouette about "
-        "0.12 to 0.18), which means the booking segments overlap rather than form clearly separated groups.")
-    summary = agglomerative_final()
-    if summary and not summary["metrics"].get("metric_matches_baseline", True):
-        st.warning(summary["metrics"]["metric_comparison_note"])
+        st.subheader("Baseline vs tuned, all algorithms")
+        st.dataframe(_format_comparison(table), width="stretch", hide_index=True)
+    st.info(
+        "Read the scores with care: the algorithms do not use exactly the same data. "
+        "K-Means and GMM are scored on a held-out test split of the shared matrix (53,055 rows). "
+        "Agglomerative is scored on its own 10,000-row sample (the full tree is too big to build), and "
+        "the other bookings are assigned to the nearest cluster centre. "
+        "So the numbers are good for judging each algorithm's own improvement, not for a strict ranking."
+    )
 
 
-def render_kmeans(st):
-    base = parse_kmeans_summary(read_text(KMEANS_DIR / "baseline" / "summary.txt"))
-    tuned = parse_kmeans_summary(read_text(KMEANS_DIR / "tuned" / "summary.txt"))
-    if base is None and tuned is None:
-        st.info("K-Means has not been run yet: `python src/clustering/kmeans/kmeans_baseline.py`")
+def _format_comparison(table):
+    shown = table.copy()
+    for col in ("Silhouette", "Davies-Bouldin"):
+        shown[col] = shown[col].map(lambda v: "" if pd.isna(v) else f"{v:.3f}")
+    shown["Calinski-Harabasz"] = shown["Calinski-Harabasz"].map(lambda v: "n/a" if pd.isna(v) else f"{v:,.0f}")
+    shown["Clusters (k)"] = shown["Clusters (k)"].map(lambda v: "" if pd.isna(v) else str(int(v)))
+    return shown
+
+
+def render_comparison(st):
+    table = comparison_table()
+    if table is None:
+        st.info("No clustering results found in `outputs/Clustering/`.")
         return
-    cols = st.columns(4)
-    if base:
-        cols[0].metric("Selected K", base.get("k"))
-        cols[1].metric("Baseline silhouette", f"{base['silhouette']:.4f}")
-    if tuned:
-        delta = tuned["silhouette"] - base["silhouette"] if base else None
-        cols[2].metric("Tuned silhouette", f"{tuned['silhouette']:.4f}",
-                       f"{delta:+.4f}" if delta is not None else None)
-        cols[3].metric("Tuned Davies-Bouldin", f"{tuned['davies_bouldin']:.4f}",
-                       f"{tuned['davies_bouldin'] - base['davies_bouldin']:+.4f}" if base else None,
-                       delta_color="inverse")
-    if tuned and "params" in tuned:
-        st.markdown(f"**Tuned settings (Optuna):** `{tuned['params']}`")
-    st.subheader("Choosing K")
-    st.caption("K is chosen by votes: the distortion elbow, the best silhouette and the best "
-               "Davies-Bouldin index on the validation part.")
+    st.subheader("Internal scores")
+    st.markdown(
+        "- **Silhouette**: how well separated the clusters are (-1 to 1). **Higher is better.**\n"
+        "- **Davies-Bouldin**: how much clusters overlap. **Lower is better.**\n"
+        "- **Calinski-Harabasz**: between-cluster vs within-cluster spread. **Higher is better.**"
+    )
+    st.dataframe(_format_comparison(table), width="stretch", hide_index=True)
+    chart = table.assign(Run=table["Algorithm"] + " " + table["Version"]).set_index("Run")
     left, right = st.columns(2)
     with left:
-        _table(st, read_csv(KMEANS_DIR / "baseline" / "k_selection.csv"), "k_selection.csv not found.")
+        st.caption("Silhouette (higher is better)")
+        st.bar_chart(chart["Silhouette"])
     with right:
-        _image(st, KMEANS_DIR / "baseline" / "k_selection.png", "K selection")
-    st.subheader("Optuna trials")
-    trials = read_csv(KMEANS_DIR / "tuned" / "optuna_trials.csv")
-    if trials is not None:
-        keep = [c for c in trials.columns if c.startswith("params_") or c in
-                ("number", "values_0", "values_1", "user_attrs_validation_dbi", "state")]
-        trials = trials[keep].rename(columns={"values_0": "validation silhouette",
-                                              "values_1": "second objective"})
-    _table(st, trials, "optuna_trials.csv not found.")
-    st.subheader("Clusters")
-    left, right = st.columns(2)
-    for column, folder, label in ((left, "baseline", "Baseline"), (right, "tuned", "Tuned")):
-        with column:
-            st.markdown(f"**{label}**")
-            _table(st, read_csv(KMEANS_DIR / folder / "cluster_sizes.csv"), "cluster_sizes.csv not found.")
-            _image(st, KMEANS_DIR / folder / "graphs" / "pca_clusters.png", f"{label}: clusters in PCA space")
-            _image(st, KMEANS_DIR / folder / "graphs" / "cluster_sizes.png", f"{label}: cluster sizes")
-
-
-def render_gmm(st):
-    base, tuned = gmm_summary(GMM_DIR / "baseline"), gmm_summary(GMM_DIR / "tuned")
-    if base is None and tuned is None:
-        st.info("GMM has not been run yet: `python src/clustering/gmm/gmm_baseline.py`")
-        return
-    cols = st.columns(4)
-    if base:
-        cols[0].metric("Baseline components", int(base["components"]))
-        cols[1].metric("Baseline silhouette", f"{base['silhouette']:.4f}")
-    if tuned:
-        cols[2].metric("Tuned components", int(tuned["components"]))
-        cols[3].metric("Tuned silhouette", f"{tuned['silhouette']:.4f}",
-                       f"{tuned['silhouette'] - base['silhouette']:+.4f}" if base else None)
-    st.caption("The GMM baseline is selected by validation log-likelihood. The tuned run uses a "
-               "multi-objective Optuna search (log-likelihood and silhouette); the saved model is the "
-               "Pareto point with the highest log-likelihood. Its test silhouette is lower than the "
-               "baseline's, so tuning did not improve this algorithm on the test metrics.")
-    left, right = st.columns(2)
-    with left:
-        st.subheader("Baseline: component search")
-        _table(st, read_csv(GMM_DIR / "baseline" / "component_sweep.csv"), "component_sweep.csv not found.")
-        _table(st, read_csv(GMM_DIR / "baseline" / "results_summary.csv"), "results_summary.csv not found.")
-    with right:
-        st.subheader("Tuned: Optuna trials")
-        trials = read_csv(GMM_DIR / "tuned" / "tuning_trials.csv")
-        if trials is not None:
-            trials = trials.sort_values("val_average_log_likelihood", ascending=False)
-        _table(st, trials, "tuning_trials.csv not found.")
-    st.subheader("Clusters")
-    left, right = st.columns(2)
-    for column, folder, label in ((left, "baseline", "Baseline"), (right, "tuned", "Tuned")):
-        with column:
-            st.markdown(f"**{label}**")
-            _table(st, read_csv(GMM_DIR / folder / "cluster_sizes.csv"), "cluster_sizes.csv not found.")
-            _image(st, GMM_DIR / folder / "clusters_pca.png", f"{label}: clusters in PCA space")
+        st.caption("Davies-Bouldin (lower is better)")
+        st.bar_chart(chart["Davies-Bouldin"])
+    st.warning(
+        "Agglomerative's tuned model measures silhouette with **Manhattan** distance, but its baseline uses "
+        "**Euclidean**. Those two silhouettes are not like-for-like, so its jump from 0.126 to 0.177 is not "
+        "a clean improvement. For GMM, the tuned model was picked by log-likelihood, and its test silhouette "
+        "is lower than the baseline's."
+    )
+    st.subheader("What each algorithm searched")
+    st.markdown(
+        "| Algorithm | Search | Chosen by |\n|---|---|---|\n"
+        "| K-Means | k = 2 to 10, then Optuna (init, n_init, max_iter, tol; 40 trials) | votes from elbow, silhouette, Davies-Bouldin |\n"
+        "| Agglomerative | 5 linkage/distance configs x k = 3 to 12, two feature weightings | silhouette with a minimum cluster size, merge-height gap, stability |\n"
+        "| GMM | components 2 to 15, covariance diag/full, then Optuna | validation log-likelihood (Pareto front with silhouette) |"
+    )
 
 
 def render_agglomerative(st):
-    summary = agglomerative_final()
+    summary = read_json(AGG / "final" / "model_summary.json")
     if summary is None:
-        st.info("Agglomerative clustering has not been run yet: "
-                "`python -m src.clustering.agglomerative_pipeline`")
+        st.info(f"Not generated yet: `{_rel(AGG / 'final' / 'model_summary.json')}`. Run `{REGEN['agglomerative']}`.")
         return
-    metrics, config = summary["metrics"], summary["config"]
-    cols = st.columns(4)
-    cols[0].metric("Clusters (k)", config["k"])
-    cols[1].metric("Linkage / distance", f"{config['linkage']} / {config['metric']}")
-    cols[2].metric("Silhouette", f"{metrics['silhouette']:.4f}",
-                   f"{metrics['delta_vs_baseline']['silhouette']:+.4f} vs baseline")
-    cols[3].metric("Davies-Bouldin", f"{metrics['davies_bouldin']:.4f}")
+    cfg, metrics = summary["config"], summary["metrics"]
+    st.subheader("Selected model")
+    cols = st.columns(6)
+    cols[0].metric("Linkage", cfg["linkage"])
+    cols[1].metric("Distance", cfg["metric"])
+    cols[2].metric("Clusters (k)", cfg["k"])
+    cols[3].metric("Silhouette", f"{metrics['silhouette']:.3f}")
+    cols[4].metric("Davies-Bouldin", f"{metrics['davies_bouldin']:.2f}")
+    cols[5].metric("Calinski-Harabasz", f"{metrics['calinski_harabasz']:,.0f}")
+    sample = summary["sample"]
+    full = summary["full_assignment"]
     st.caption(
-        f"Selected weighting: {summary['selected_weighting']}. The tree is built on a fixed "
-        f"{summary['sample']['n_rows']:,}-booking sample (seed {summary['sample']['primary_seed']}); the other "
-        f"{summary['full_assignment']['n_rows'] - summary['sample']['n_rows']:,} bookings are assigned to the "
-        f"nearest cluster center ({summary['full_assignment']['method'].replace('_', ' ')}).")
-    if not metrics.get("metric_matches_baseline", True):
-        st.warning(metrics["metric_comparison_note"])
-    st.subheader("Baseline vs tuned")
-    comparison = read_csv(AGGLO_DIR / "final" / "baseline_vs_tuned.csv")
-    if comparison is not None:
-        comparison = comparison[comparison["weighting"] == summary["selected_weighting"]]
-        keep = ["model_role", "linkage", "metric", "k", "silhouette", "silhouette_metric",
-                "davies_bouldin", "calinski_harabasz", "min_cluster_share", "fit_time_seconds"]
-        comparison = comparison[[c for c in keep if c in comparison]]
-    _table(st, comparison, "baseline_vs_tuned.csv not found.")
-    st.subheader("Grid search (linkage x distance x k)")
-    st.caption("Search space: linkage in ward, complete, average (ward is Euclidean only), distance in "
-               "Euclidean and Manhattan, and k from 3 to 12. Selection uses unsupervised criteria only.")
-    _table(st, agglomerative_candidates(), "grid_search_candidates.csv not found.")
+        f"The tree was built on a fixed {sample['n_rows']:,}-row sample (seed {sample['primary_seed']}). "
+        f"The other bookings were assigned to the nearest cluster centre, giving {full['n_rows']:,} labelled "
+        f"bookings. The tree cut and the nearest-centre rule agree on "
+        f"{summary['assignment_agreement']['matching_share']:.0%} of the sample."
+    )
+
+    st.subheader("Figures")
     left, right = st.columns(2)
     with left:
-        _image(st, AGGLO_DIR / "figures" / "dendrogram.png", "Dendrogram")
+        _image(st, AGG / "figures" / "dendrogram.png", "Dendrogram: how clusters merge step by step")
     with right:
-        _image(st, AGGLO_DIR / "figures" / "clusters_pca_2d.png", "Clusters in PCA space")
+        _image(st, AGG / "figures" / "clusters_pca_2d.png", "Clusters in 2-D (PCA, for viewing only)")
+    pc1 = summary["figures"]["pc1_explained_variance_ratio"]
+    pc2 = summary["figures"]["pc2_explained_variance_ratio"]
+    st.caption(f"The 2-D picture keeps only {pc1 + pc2:.0%} of the information, so clusters overlap on screen.")
 
-
-def render_profiles(st):
-    st.caption("Clusters are described with booking characteristics. These descriptions are read "
-               "afterwards; none of them was used to fit a model.")
-    choice = st.radio("Algorithm", ["Agglomerative (final model)", "K-Means (tuned)", "GMM (tuned)"],
-                      horizontal=True)
-    if choice.startswith("Agglo"):
-        _table(st, agglomerative_profile(), "cluster_profiles.csv not found.")
-        cancellation = posthoc_cancellation()
-        if cancellation is not None:
-            st.markdown("**Post-hoc check: cancellation rate per cluster**")
-            st.caption("IsCanceled was removed from every clustering feature set. It is shown here only to "
-                       "describe the clusters after they were found, never to fit, tune or select them.")
-            st.dataframe(cancellation.style.format({"Cancellation rate": "{:.1%}"}),
+    st.subheader("Choosing the number of clusters")
+    candidates = read_csv(AGG / "grid_search" / "grid_search_candidates.csv")
+    if candidates is not None:
+        weighting = st.radio("Feature weighting", sorted(candidates["weighting"].unique()),
+                             index=sorted(candidates["weighting"].unique()).index(SELECTED_WEIGHTING)
+                             if SELECTED_WEIGHTING in set(candidates["weighting"]) else 0,
+                             horizontal=True, key="agg_weighting")
+        subset = candidates[candidates["weighting"] == weighting]
+        curve = subset.pivot_table(index="k", columns="config_id", values="silhouette")
+        st.caption("Silhouette for every tried setting and k (higher is better)")
+        st.line_chart(curve)
+        picked = subset[_as_bool(subset["selected"])]
+        if not picked.empty:
+            r = picked.iloc[0]
+            st.caption(f"Chosen for {weighting}: {r['config_id']}, k = {int(r['k'])}.")
+        with st.expander("All tried combinations"):
+            st.dataframe(subset[["config_id", "k", "silhouette", "davies_bouldin", "calinski_harabasz",
+                                 "min_cluster_share", "valid", "selected"]],
                          width="stretch", hide_index=True)
-    elif choice.startswith("K-Means"):
-        st.caption("Mean for numbers, most common value for categories, per cluster (reference data).")
-        _table(st, kmeans_profile(KMEANS_DIR / "tuned"), "reference_profile.csv not found.")
     else:
-        st.caption("Median for numbers, most common value for categories, per cluster (reference data).")
-        _table(st, gmm_profile(GMM_DIR / "tuned"), "reference_cluster_profile.csv not found.")
+        st.info(f"Not generated yet: `{_rel(AGG / 'grid_search' / 'grid_search_candidates.csv')}`.")
+
+    st.subheader("Baseline vs tuned")
+    _table(st, read_csv(AGG / "final" / "baseline_vs_tuned.csv"),
+           AGG / "final" / "baseline_vs_tuned.csv")
+
+    with st.expander("Ablations: what changes if a feature group is removed?"):
+        st.caption("ARI vs main close to 1 means the same clusters; low means the group matters a lot.")
+        ablation = read_csv(AGG / "ablations" / "ablation_results.csv")
+        if ablation is not None:
+            st.dataframe(ablation[["weighting", "representation", "k", "silhouette", "davies_bouldin",
+                                   "min_cluster_share", "ari_vs_main"]], width="stretch", hide_index=True)
+    with st.expander("Stability: do different samples give the same clusters?"):
+        stability = read_csv(AGG / "weighting" / "stability_summary.csv")
+        if stability is not None:
+            st.dataframe(stability[["weighting", "model_role", "config_id", "k", "full_mean",
+                                    "corrected_macro_mean"]], width="stretch", hide_index=True)
+            st.caption("Values are mean pairwise ARI across 5 seeds. About 0.7 is fairly stable; "
+                       "the selected model is about 0.44, which is a real weakness.")
 
 
-def render_method(st):
-    st.markdown("""
-**Features and leakage.** Clustering is unsupervised, so no outcome may be fed in.
-`IsCanceled`, `ReservationStatus` and `ReservationStatusDate` are excluded from every clustering
-feature set because they record how the booking ended. Post-booking fields such as
-`BookingChanges`, `DepositType` and `DaysInWaitingList` are excluded as well, and sparse
-repeat-guest history columns are left out because they are almost always zero.
+def render_kmeans(st):
+    comparison = read_csv(KMEANS / "tuned" / "test_comparison.csv")
+    if comparison is None:
+        st.info(f"Not generated yet: `{_rel(KMEANS / 'tuned' / 'test_comparison.csv')}`. Run `{REGEN['kmeans']}`.")
+        return
+    st.subheader("Baseline vs tuned (held-out test split)")
+    st.dataframe(comparison.rename(columns={"model": "Model", "silhouette": "Silhouette",
+                                            "dbi": "Davies-Bouldin", "distortion": "Distortion"}),
+                 width="stretch", hide_index=True)
+    text = read_text(KMEANS / "tuned" / "summary.txt")
+    if text:
+        with st.expander("Run summary (selected k, parameters, cluster sizes)"):
+            st.code(text)
+    st.subheader("Choosing k")
+    ksel = read_csv(KMEANS / "tuned" / "k_selection.csv")
+    if ksel is not None:
+        left, right = st.columns(2)
+        with left:
+            st.caption("Validation silhouette (higher is better)")
+            st.line_chart(ksel.set_index("k")["val_silhouette"])
+        with right:
+            st.caption("Validation Davies-Bouldin (lower is better)")
+            st.line_chart(ksel.set_index("k")["val_dbi"])
+        st.caption("Distortion (inertia) elbow")
+        st.line_chart(ksel.set_index("k")["train_distortion"])
+        st.dataframe(ksel, width="stretch", hide_index=True)
+    left, right = st.columns(2)
+    with left:
+        _image(st, KMEANS / "tuned" / "graphs" / "pca_clusters.png", "Clusters in 2-D (PCA)")
+    with right:
+        _image(st, KMEANS / "tuned" / "graphs" / "cluster_sizes.png", "Cluster sizes")
+    with st.expander("Optuna trials (tuning search)"):
+        _table(st, read_csv(KMEANS / "tuned" / "optuna_trials.csv"), KMEANS / "tuned" / "optuna_trials.csv", "kmeans")
 
-**Preparation.** Exact duplicate bookings are removed. Categorical variables are one-hot encoded
-(rare categories are grouped), skewed numbers are transformed and scaled, the arrival month is encoded
-as sine and cosine so December and January stay close, children and babies are merged into one flag,
-and the nights are summarized as total nights plus a weekend-night flag.
 
-**Choosing the number of clusters.** K-Means uses votes from the distortion elbow, silhouette and
-Davies-Bouldin; GMM uses validation log-likelihood; agglomerative uses a grid search that also checks
-the merge heights of the dendrogram. Cluster labels are never used to pick any setting.
+def render_gmm(st):
+    summary = read_csv(GMM / "tuned" / "results_summary.csv")
+    if summary is None:
+        st.info(f"Not generated yet: `{_rel(GMM / 'tuned' / 'results_summary.csv')}`. Run `{REGEN['gmm']}`.")
+        return
+    st.subheader("Baseline vs tuned")
+    rows = [r for r in gmm_rows()]
+    st.dataframe(_format_comparison(pd.DataFrame(rows)), width="stretch", hide_index=True)
+    st.subheader("Baseline: components and covariance search")
+    sweep = read_csv(GMM / "baseline" / "component_sweep.csv")
+    if sweep is not None:
+        st.caption("Validation log-likelihood by number of components (higher is better)")
+        st.line_chart(sweep.pivot_table(index="components", columns="covariance",
+                                        values="validation_average_log_likelihood"))
+        with st.expander("Sweep table"):
+            st.dataframe(sweep, width="stretch", hide_index=True)
+    st.subheader("Tuned: Optuna trials")
+    trials = read_csv(GMM / "tuned" / "tuning_trials.csv")
+    if trials is not None:
+        st.caption("Pareto-optimal trials trade log-likelihood against silhouette.")
+        st.dataframe(trials, width="stretch", hide_index=True)
+    left, right = st.columns(2)
+    with left:
+        _image(st, GMM / "baseline" / "clusters_pca.png", "Baseline clusters (PCA)")
+    with right:
+        _image(st, GMM / "tuned" / "clusters_pca.png", "Tuned clusters (PCA)")
+    sizes = read_csv(GMM / "tuned" / "cluster_sizes.csv")
+    if sizes is not None:
+        st.caption("Tuned cluster sizes")
+        st.bar_chart(sizes.set_index("cluster")["rows"])
 
-**Reading the numbers.** The silhouette scores are low for every algorithm, so the segments are
-overlapping rather than clearly separated. Use the profiles as descriptive segments, not as hard classes.
-""")
-    st.subheader("Regenerate the results")
-    st.code(
-        "python -m src.Preprocessing.Clustering.kg_preprocessing      # K-Means / GMM feature matrix\n"
-        "python src/clustering/kmeans/kmeans_baseline.py\n"
-        "python src/clustering/kmeans/kmeans_tuned.py\n"
-        "python src/clustering/gmm/gmm_baseline.py\n"
-        "python src/clustering/gmm/gmm_tuned.py\n"
-        "python -m src.Preprocessing.Clustering.agglomerative_preprocessing\n"
-        "python -m src.clustering.agglomerative_pipeline", language="bash")
-    notes = read_text(AGGLO_DIR / "final" / "run_notes.md")
-    if notes:
-        with st.expander("Agglomerative final run notes"):
-            st.markdown(notes)
+
+# Booking-time columns used to describe K-Means / GMM clusters (original units).
+BOOKING_COLUMNS = [
+    "lead_time", "adults", "children", "stays_in_week_nights", "stays_in_weekend_nights",
+    "arrival_date_month", "market_segment", "distribution_channel", "meal", "country",
+    "reserved_room_type", "customer_type", "deposit_type", "total_of_special_requests",
+]
+REFERENCE_CSV = OUT / "kg_preprocessing_reference.csv"
 
 
-def render(show_title=True):
+def reference_profile(algorithm):
+    """Cluster profile in original units: rows = clusters, columns = booking columns."""
+    if algorithm == "kmeans":
+        raw = read_csv(KMEANS / "tuned" / "reference_profile.csv")
+        if raw is None:
+            return None
+        wide = raw.pivot(index="cluster", columns="feature", values="typical_value_or_mean")
+    else:
+        raw = read_csv(GMM / "tuned" / "reference_cluster_profile.csv", index_col=0)
+        if raw is None:
+            return None
+        wide = raw.T
+        wide.index = wide.index.astype(int)
+    wide = wide.apply(lambda col: col.map(lambda v: v.strip() if isinstance(v, str) else v))
+    return wide
+
+
+def _num(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def describe_reference_cluster(row, size_text):
+    lead, adults, kids = _num(row.get("lead_time")), _num(row.get("adults")), _num(row.get("children"))
+    return (
+        f"{size_text}. Most common: {row.get('market_segment')} bookings via {row.get('distribution_channel')}, "
+        f"meal {row.get('meal')}, room {row.get('reserved_room_type')}, {row.get('customer_type')} customers, "
+        f"country {row.get('country')}, deposit {row.get('deposit_type')}. "
+        f"Typical lead time {lead:.0f} days, {adults:.1f} adults, {kids:.1f} children."
+    )
+
+
+def cluster_sizes(algorithm):
+    path = KMEANS / "tuned" / "cluster_sizes.csv" if algorithm == "kmeans" else GMM / "tuned" / "cluster_sizes.csv"
+    sizes = read_csv(path)
+    if sizes is None:
+        return None
+    sizes = sizes.rename(columns={"percent": "share", "percentage": "share"})
+    sizes["share"] = sizes["share"] / 100
+    return sizes.set_index("cluster")
+
+
+def posthoc_check(algorithm):
+    """Per cluster: cancel rate and share with a Non Refund deposit (descriptive checks only)."""
+    reference = read_csv(REFERENCE_CSV, usecols=["is_canceled", "deposit_type", "adr"])
+    if reference is None:
+        return None
+    if algorithm == "kmeans":
+        labels = read_csv(KMEANS / "tuned" / "cluster_assignments.csv")
+        if labels is None or len(labels) != len(reference):
+            return None
+        reference["cluster"] = labels.sort_values("row_number")["cluster"].to_numpy()
+    else:
+        labels = read_csv(GMM / "tuned" / "reference_with_clusters.csv", usecols=["GMM_Cluster"])
+        if labels is None or len(labels) != len(reference):
+            return None
+        reference["cluster"] = labels["GMM_Cluster"].to_numpy()
+    reference["non_refund"] = reference["deposit_type"].str.strip().eq("Non Refund")
+    table = reference.groupby("cluster").agg(
+        Bookings=("is_canceled", "size"), **{"Cancel rate": ("is_canceled", "mean")},
+        **{"Non Refund deposit": ("non_refund", "mean")}, **{"Mean ADR": ("adr", "mean")},
+    )
+    table["Share"] = table["Bookings"] / table["Bookings"].sum()
+    return table.reset_index().rename(columns={"cluster": "Cluster"}).round(3)
+
+
+def _interpret_reference(st, algorithm, label):
+    profile = reference_profile(algorithm)
+    sizes = cluster_sizes(algorithm)
+    if profile is None or sizes is None:
+        st.info(f"Not generated yet: run `{REGEN[algorithm]}`.")
+        return
+    st.markdown(f"**What the tuned {label} clusters mean** (original units; numbers are "
+                f"{'means' if algorithm == 'kmeans' else 'medians'}, categories are the most common value).")
+    for cluster, row in profile.iterrows():
+        share, rows = sizes.loc[cluster, "share"], int(sizes.loc[cluster, "rows"])
+        st.markdown(f"**Cluster {cluster}.** " + describe_reference_cluster(row, f"{share:.0%} of bookings ({rows:,})"))
+    shown = profile[[c for c in BOOKING_COLUMNS if c in profile.columns]].copy()
+    shown.insert(0, "share", sizes["share"].round(3))
+    st.dataframe(shown.reset_index().rename(columns={"cluster": "Cluster", "index": "Cluster"}),
+                 width="stretch", hide_index=True)
+
+    check = posthoc_check(algorithm)
+    if check is not None:
+        st.markdown("**After-the-fact check (descriptive only, never given to the algorithm)**")
+        st.dataframe(check, width="stretch", hide_index=True)
+        flagged = check[(check["Non Refund deposit"] > 0.8) & (check["Cancel rate"] > 0.8)]
+        if not flagged.empty:
+            ids = ", ".join(str(int(c)) for c in flagged["Cluster"])
+            st.error(
+                f"Leakage warning: cluster {ids} is almost entirely Non Refund deposits and almost entirely "
+                "canceled. `deposit_type` is one of the inputs of this matrix, and it is tied to the outcome "
+                "(Non Refund bookings are nearly all canceled), so this cluster mostly re-discovers cancellation. "
+                "The Milestone 1 report excluded DepositType for exactly this reason."
+            )
+
+
+def _interpret_agglomerative(st):
+    profiles = read_csv(AGG / "final" / "cluster_profiles.csv")
+    st.markdown("**What the Agglomerative clusters mean**")
+    if profiles is None:
+        st.info(f"Not generated yet: `{_rel(AGG / 'final' / 'cluster_profiles.csv')}`.")
+    else:
+        for cluster, text in cluster_descriptions(profiles):
+            st.markdown(f"**Cluster {cluster}.** {text}")
+        st.dataframe(profile_display(profiles), width="stretch", hide_index=True)
+        st.caption("Values are in original units (days, currency, counts), not scaled.")
+
+    posthoc = read_csv(AGG / "final" / "posthoc_outcome_summary.csv")
+    if posthoc is not None:
+        st.markdown("**After-the-fact check (descriptive only)**")
+        st.warning(
+            "Cancellation was never used to build, tune or pick these clusters. "
+            "It is shown only to describe the finished groups."
+        )
+        view = posthoc[["row_type", "cluster", "n_rows", "share", "cancellation_rate",
+                        "mean_BookingChanges", "mean_TotalOfSpecialRequests", "mean_DaysInWaitingList"]].round(3)
+        st.dataframe(view, width="stretch", hide_index=True)
+
+
+def render_interpretation(st):
+    st.subheader("What the clusters mean")
+    choice = st.radio("Algorithm", ["Agglomerative", "K-Means", "GMM"], horizontal=True, key="interp_algorithm")
+    if choice == "Agglomerative":
+        _interpret_agglomerative(st)
+    elif choice == "K-Means":
+        _interpret_reference(st, "kmeans", "K-Means")
+    else:
+        _interpret_reference(st, "gmm", "GMM")
+
+    st.subheader("Leakage audit (clustering)")
+    st.markdown(
+        "**Analysis point:** booking creation time. Clusters should describe who books, when and how.\n\n"
+        "**All three algorithms:** IsCanceled, ReservationStatus and ReservationStatusDate are not inputs, and no "
+        "label was used to choose k, linkage, distance or any other setting.\n\n"
+        "**Agglomerative:** also excludes BookingChanges, DaysInWaitingList, AssignedRoomType, DepositType, "
+        "Agent, Company, Previous* and the year/week columns. ADR **is** an input (a price known at booking, but "
+        "also the regression target). It explains about 12% of the cluster separation, below the team's 30% "
+        "limit, and removing it changes the clusters (ARI 0.47).\n\n"
+        "**K-Means and GMM:** use the shared 40-column matrix, which **includes `deposit_type`** "
+        "(see the warning above)."
+    )
+    st.subheader("Limitations")
+    st.markdown(
+        "- Cluster separation is weak for every algorithm (silhouette about 0.12 to 0.18). "
+        "Segments overlap rather than forming clear islands.\n"
+        "- The selected Agglomerative model is not very stable across samples (mean ARI about 0.44).\n"
+        "- The 2-D PCA pictures keep only a small share of the variance, so overlap on screen is expected."
+    )
+
+
+def render():
     """Build the whole page: title, then one tab per section."""
     import streamlit as st
 
     from src.app.common import set_page_config_once
 
     set_page_config_once(page_title="Booking segments", layout="wide")
-    if show_title:
-        st.title("Booking segments: clustering")
-        st.caption("City Hotel (H2) Task C: K-Means, Gaussian Mixture and Agglomerative clustering, "
-                   "baseline vs tuned")
-    tabs = st.tabs(["Overview", "K-Means", "GMM", "Agglomerative", "Cluster profiles", "Method & leakage"])
+    st.title("Booking segments")
+    st.caption("City Hotel (H2) clustering: K-Means, Agglomerative and GMM, before and after tuning")
+    tabs = st.tabs(["Overview", "Algorithm comparison", "Agglomerative", "K-Means", "GMM", "Interpretation",
+                    "Try a booking"])
     with tabs[0]:
         render_overview(st)
     with tabs[1]:
-        render_kmeans(st)
+        render_comparison(st)
     with tabs[2]:
-        render_gmm(st)
-    with tabs[3]:
         render_agglomerative(st)
+    with tabs[3]:
+        render_kmeans(st)
     with tabs[4]:
-        render_profiles(st)
+        render_gmm(st)
     with tabs[5]:
-        render_method(st)
+        render_interpretation(st)
+    with tabs[6]:
+        from src.app.clustering_live import render_live
+
+        render_live(st)
