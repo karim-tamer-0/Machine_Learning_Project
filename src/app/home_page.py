@@ -70,14 +70,16 @@ def headline(task):
                 return (f"Selected: {chosen['selected_model']} ({chosen['config']}), "
                         f"CV PR-AUC {chosen['cv_pr_auc_mean']:.3f}")
     elif task == "clustering":
-        from src.app.clustering_page import overview_table
+        try:
+            from src.app.clustering_page import comparison_table
 
-        table = overview_table()
-        if table is not None and table["Silhouette"].notna().any():
-            best = table.sort_values("Silhouette", ascending=False).iloc[0]
-            return (f"{table['Algorithm'].nunique()} algorithms, best silhouette "
-                    f"{best['Silhouette']:.3f} ({best['Algorithm']}, {best['Version'].lower()})")
-    return None
+            table = comparison_table()
+            if table is not None and table["Silhouette"].notna().any():
+                best = table.sort_values("Silhouette", ascending=False).iloc[0]
+                return (f"{table['Algorithm'].nunique()} algorithms, best silhouette "
+                        f"{best['Silhouette']:.3f} ({best['Algorithm']}, {best['Version'].lower()})")
+        except Exception:  # noqa: BLE001  (a missing or changed result file must not break the home page)
+            return None
 
 
 # ----------------------------------------------------------------------------- pages
