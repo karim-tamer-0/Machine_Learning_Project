@@ -20,6 +20,7 @@ numeric, categorical = get_features("strict")         # or "relaxed"
 ## Project links
 
 - GitHub repository: https://github.com/karim-tamer-0/Machine_Learning_Project
+- Submitted commit SHA (Milestone 2): `TO BE FILLED AT SUBMISSION`
 
 ## Environment setup
 
@@ -29,21 +30,59 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-Tested with Python 3.13 and scikit-learn 1.2 or newer. Run every command from the repository root.
+Tested with Python 3.10 to 3.13 and scikit-learn 1.3 or newer. Run every command from the repository root.
 
-## Classification (IsCanceled): baselines, Milestone 1
+On Linux, if `python` is not found, create the environment with `python3 -m venv .venv`. After activating it (`source .venv/bin/activate`), `python` works.
 
-- Prediction point: booking creation time. Features: the "strict" list in `config.yaml`.
-- Data: the cleaned shared dataset, split 70% train / 20% validation / 10% test (stratified, seed 42). The test set is not used in Milestone 1.
+## Classification (IsCanceled): Milestone 2, Member B
+
+Member B's part of the classification task: the split and pipeline, Random Forest, Decision Tree and MLP, the tuning framework, the decision threshold, LDA, the final saved model and the prediction command.
+
+- Prediction point: booking creation time. Features: the "strict" list in `config.yaml` (20 booking-time columns).
+- Data: the cleaned shared dataset (52,005 bookings), split 70% train / 20% validation / 10% test (stratified, seed 42). The test set is used only for the final evaluation.
+- Tuning of Member B's models: RandomizedSearchCV, 25 trials, 5-fold CV on the training set, optimizing PR-AUC. The search spaces are in `config.yaml` (classification: tuning: search_spaces).
+- Decision threshold: chosen on the validation set and saved with the final model.
 
 ```bash
-python -m src.data.split                                    # check split sizes and save the split indices
-python main.py baseline --task classification --model all   # untuned baselines, 5-fold CV on the training set
-python main.py evaluate --task classification --model all   # validation metrics and confusion matrices
-python -m pytest -q                                         # run all tests
+python -m src.data.split                                               # split sizes, saves the row ids
+python main.py baseline --task classification --model all              # untuned models, 5-fold CV on the training set
+python main.py evaluate --task classification --model all              # validation metrics and confusion matrices
+python main.py tune --task classification --model random_forest        # also: decision_tree, mlp
+python main.py threshold --task classification --model random_forest   # decision threshold and class weights (any model name)
+python main.py lda --task classification                               # original vs PCA vs LDA vs PCA then LDA features
+python -m src.classification.improvement_experiments                   # feature and encoding experiments
+python main.py train --task classification                             # fit the final model and save it
+python main.py predict --task classification --input examples/classification_booking.json
+python -m pytest -q --ignore=tests/test_clustering.py
 ```
 
-Results are written to `outputs/classification/`: `baseline_cv_metrics.csv`, `baseline_validation_metrics.csv`, `confusion_matrix_baseline_*.png` and `splits/split_indices.csv`.
+The final model is set in `config.yaml` (classification: final: model). `train` fits it on the training set only, chooses the decision threshold on the validation set and saves `artifacts/classification/final_pipeline.joblib` and `final_metadata.json`. These files are not part of the ZIP, so run `train` first on a new machine. `predict` loads them, checks the input (valid categories, allowed ranges; missing fields get the training defaults) and never retrains. Leave out `--input` to answer the prompts (Enter keeps the default). These files are separate from the `.pkl` files created by Member A's `live_predict save`.
+
+Results of Member B's part are written to `outputs/classification/`:
+
+| Content | Files |
+|---|---|
+| Split | `splits/split_indices.csv` |
+| Untuned baselines | `baseline_cv_metrics.csv`, `baseline_validation_metrics.csv`, `confusion_matrix_baseline_<model>.png` |
+| Tuning | `tuning/<model>_best.json`, `tuning/<model>_cv_results.csv` |
+| Decision threshold and class weights | `threshold_<model>.csv`, `threshold_curve_<model>_*.png` |
+| LDA | `lda/` |
+| Feature and encoding experiments | `improvement_experiments.csv` |
+
+Member B's code:
+
+| File | Purpose |
+|---|---|
+| `src/data/split.py` | Stratified train / validation / test split and CV folds |
+| `src/features/booking_features.py` | Stateless features: `has_company`, `total_nights`, `total_guests` |
+| `src/Preprocessing/Classification.py` | Scaled and unscaled preprocessing |
+| `src/classification/pipeline.py` | Full pipeline: features, preprocessing, optional PCA or LDA, model |
+| `src/classification/baseline.py`, `evaluate_baseline.py` | Model registry, untuned CV, validation evaluation |
+| `src/classification/tuning.py` | RandomizedSearchCV driven by `config.yaml` |
+| `src/classification/threshold.py` | Decision threshold and class-weight experiment |
+| `src/classification/lda.py` | Original vs PCA vs LDA comparison |
+| `src/classification/improvement_experiments.py` | Feature and encoding experiments |
+| `src/classification/final_model.py`, `predict.py` | Train and save the final model; validated predictions |
 
 ## Classification (IsCanceled): Milestone 2, Member A
 
