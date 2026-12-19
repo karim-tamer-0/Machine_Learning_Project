@@ -98,7 +98,7 @@ def main():
             "trial": t.number,
             "val_average_log_likelihood": t.values[0],
             "val_silhouette": t.values[1],
-            "val_BIC": t.user_attrs.get("val_BIC"),
+            "val_BIC": t.user_attrs.get("val_BIC"), #
             "smallest_cluster_pct": t.user_attrs.get("smallest_cluster_pct"),
             "pareto_optimal": t in pareto,
             **t.params,
