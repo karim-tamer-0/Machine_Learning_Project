@@ -1,99 +1,140 @@
-"""Tests for the saved final model (T10), plus the stand-in data used by test_predict.py
-and test_improvement_experiments.py."""
+import copy
 import json
 
 import joblib
 import numpy as np
 import pandas as pd
 import pytest
+from sklearn.linear_model import LogisticRegression
 
-from src.classification.baseline import baseline_models
-from src.classification.final_model import recall_target_threshold, train_final
-from src.classification.live_predict import booking_inputs
+from src.classification.final_model import (build_final_pipeline, choose_threshold, fit_and_save,
+                                            input_schema, read_best_params, summarize_tuning,
+                                            tuning_path)
 from src.classification.pipeline import build_pipeline
-from src.classification.predict import METADATA_FILE, PIPELINE_FILE, load_artifacts, predict_booking
+from src.classification.predict import METADATA_FILE, PIPELINE_FILE
 from src.data.loader import get_features, load_config
 
-MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
-          "September", "October", "November", "December"]
 
-
-def realistic_bookings(n=300, seed=0):
-    """Random bookings with the 20 strict columns and realistic values, and a target."""
+def realistic_bookings(n=1500, seed=0):
+    """Stand-in bookings with realistic ranges, using the real strict column names."""
     rng = np.random.default_rng(seed)
-    X = pd.DataFrame({
-        "LeadTime": rng.integers(0, 400, n),
+    df = pd.DataFrame({
+        "LeadTime": rng.integers(0, 300, n),
         "ArrivalDateWeekNumber": rng.integers(1, 54, n),
         "ArrivalDateDayOfMonth": rng.integers(1, 32, n),
         "StaysInWeekendNights": rng.integers(0, 3, n),
         "StaysInWeekNights": rng.integers(1, 6, n),
         "Adults": rng.integers(1, 4, n),
-        "Children": rng.integers(0, 2, n),
+        "Children": rng.integers(0, 3, n),
         "Babies": rng.integers(0, 2, n),
         "IsRepeatedGuest": rng.integers(0, 2, n),
-        "PreviousCancellations": rng.integers(0, 3, n),
-        "PreviousBookingsNotCanceled": rng.integers(0, 3, n),
-        "ADR": rng.uniform(40, 250, n).round(2),
-        "ArrivalDateMonth": rng.choice(MONTHS, n),
-        "Meal": rng.choice(["BB", "HB", "SC", "FB"], n),
-        "MarketSegment": rng.choice(["Online TA", "Offline TA/TO", "Groups", "Direct", "Corporate"], n),
-        "DistributionChannel": rng.choice(["TA/TO", "Direct", "Corporate"], n),
-        "ReservedRoomType": rng.choice(["A", "B", "D", "E", "F"], n),
-        "CustomerType": rng.choice(["Transient", "Transient-Party", "Contract", "Group"], n),
-        "Agent": rng.choice(["9", "7", "14", "NoAgent"], n),
+        "PreviousCancellations": rng.choice([0, 0, 0, 1], n),
+        "PreviousBookingsNotCanceled": rng.choice([0, 0, 1], n),
+        "ADR": rng.uniform(40, 250, n).round(1),
+        "ArrivalDateMonth": rng.choice(["May", "June", "July"], n),
+        "Meal": rng.choice(["BB", "HB"], n),
+        "MarketSegment": rng.choice(["Online TA", "Direct", "Groups"], n),
+        "DistributionChannel": rng.choice(["TA/TO", "Direct"], n),
+        "ReservedRoomType": rng.choice(["A", "D"], n),
+        "CustomerType": rng.choice(["Transient", "Contract"], n),
+        "Agent": rng.choice(["9", "14", "NoAgent"], n),
         "Company": rng.choice(["NoCompany", "40"], n, p=[0.9, 0.1]),
     })
-    score = X["LeadTime"] / 400 + 0.5 * X["PreviousCancellations"] - 0.5 * X["IsRepeatedGuest"]
-    y = pd.Series((score + rng.normal(0, 0.3, n) > 0.6).astype(int), name="IsCanceled")
-    return X, y
+    y = pd.Series(((df["LeadTime"] > 150) ^ (rng.random(n) < 0.2)).astype(int), name="IsCanceled")
+    return df, y
 
 
-def fitted_artifacts(out_dir, n=400):
-    """Save a small Logistic Regression in the final-model format, fitted on stand-in data."""
+def fitted_artifacts(tmp_path):
     config = load_config()
-    numeric, categorical = get_features("strict", config)
-    X, y = realistic_bookings(n)
-    model, scaled = baseline_models(config["seed"])["logistic_regression"]
-    pipeline = build_pipeline(model, "strict", scale=scaled, config=config).fit(X, y)
-    joblib.dump(pipeline, out_dir / PIPELINE_FILE)
-    metadata = {"model": "logistic_regression", "threshold": 0.5,
-                "feature_columns": numeric + categorical,
-                "inputs": booking_inputs(X, numeric, categorical),
-                "limits": config["classification"]["cleaning"]["outlier_limits"]}
-    (out_dir / METADATA_FILE).write_text(json.dumps(metadata), encoding="utf-8")
-    return pipeline, metadata
+    X, y = realistic_bookings()
+    pipeline = build_pipeline(LogisticRegression(max_iter=1000), config=config)
+    metadata = fit_and_save("logistic_regression", pipeline, X.iloc[:1000], y.iloc[:1000],
+                            X.iloc[1000:], y.iloc[1000:], config, tmp_path,
+                            {"best_params": {"model__C": 1.0}})
+    return pipeline, metadata, X, y
 
 
-def test_realistic_bookings_has_the_strict_columns():
-    X, y = realistic_bookings(50)
-    numeric, categorical = get_features("strict", load_config())
-    assert list(X.columns) == numeric + categorical
-    assert len(y) == 50 and set(y.unique()) <= {0, 1}
+def test_choose_threshold_rules():
+    y = np.array([0, 0, 1, 1, 1])
+    proba = np.array([0.2, 0.6, 0.5, 0.7, 0.9])
+    assert 0.0 < choose_threshold(y, proba, "max_f1") <= 1.0
+    assert choose_threshold(y, proba, "recall_target", 0.66) == pytest.approx(0.7)
+    with pytest.raises(ValueError):
+        choose_threshold(y, proba, "banana")
 
 
-def test_fitted_artifacts_can_be_loaded_and_predict(tmp_path):
-    fitted_artifacts(tmp_path)
-    X, _ = realistic_bookings(1, seed=5)
-    result = predict_booking(X.iloc[0].to_dict(), load_artifacts(tmp_path))
-    assert 0.0 <= result["cancel_probability"] <= 1.0
+def test_input_schema_has_defaults_and_categories_for_every_strict_column():
+    X, _ = realistic_bookings()
+    numeric, categorical = get_features("strict")
+    schema = input_schema(X, numeric, categorical)
+    assert set(schema["numeric"]) == set(numeric)
+    assert set(schema["categorical"]) == set(categorical)
+    assert schema["numeric"]["Adults"]["min"] >= 1
+    assert schema["categorical"]["Meal"]["categories"] == ["BB", "HB"]
+    assert schema["categorical"]["Meal"]["default"] in ("BB", "HB")
 
 
-def test_recall_target_threshold_reaches_the_target():
-    rng = np.random.default_rng(1)
-    y = rng.integers(0, 2, 500)
-    proba = np.clip(y * 0.3 + rng.uniform(0, 0.7, 500), 0, 1)
-    t = recall_target_threshold(y, proba, 0.6)
-    assert ((proba >= t)[y == 1]).mean() >= 0.6
-
-
-def test_train_final_saves_files_that_predict_loads(tmp_path, monkeypatch):
-    import src.classification.final_model as module
-    X, y = realistic_bookings(400)
-    split = (X.iloc[:300], X.iloc[300:], None, y.iloc[:300], y.iloc[300:], None)
-    monkeypatch.setattr(module, "load_classification_split", lambda *args, **kwargs: split)
-    metadata = train_final("logistic_regression", out_dir=tmp_path)
+def test_fit_and_save_writes_both_files_with_the_expected_metadata(tmp_path):
+    _, metadata, X, _ = fitted_artifacts(tmp_path)
     assert (tmp_path / PIPELINE_FILE).exists() and (tmp_path / METADATA_FILE).exists()
-    assert 0.0 < metadata["threshold"] < 1.0 and metadata["tuning"] == "tuning_optuna"
-    pipeline, saved = load_artifacts(tmp_path)
-    assert saved["model"] == "logistic_regression"
-    assert pipeline.predict_proba(X.iloc[:3]).shape == (3, 2)
+    saved = json.loads((tmp_path / METADATA_FILE).read_text(encoding="utf-8"))
+    for key in ("model", "threshold", "threshold_rule", "feature_columns", "inputs", "limits",
+                "validation_at_threshold", "tuning", "versions"):
+        assert key in saved
+    assert saved["fitted_on"] == "training set only"
+    assert saved["n_train_rows"] == 1000 and saved["n_validation_rows"] == 500
+    assert saved["feature_columns"] == list(X.columns)
+    assert 0.0 < saved["threshold"] < 1.0
+
+
+def test_saved_pipeline_gives_the_same_probabilities_after_loading(tmp_path):
+    pipeline, _, X, _ = fitted_artifacts(tmp_path)
+    loaded = joblib.load(tmp_path / PIPELINE_FILE)
+    sample = X.iloc[1000:1050]
+    assert np.allclose(pipeline.predict_proba(sample), loaded.predict_proba(sample))
+
+
+def test_read_best_params_accepts_prefixed_plain_and_alternative_key_names(tmp_path):
+    path = tmp_path / "a.json"
+    path.write_text(json.dumps({"best_params": {"model__max_depth": 7, "n_estimators": 50}}), encoding="utf-8")
+    assert read_best_params(path) == {"model__max_depth": 7, "model__n_estimators": 50}
+    path.write_text(json.dumps({"params": {"learning_rate": 0.1}}), encoding="utf-8")
+    assert read_best_params(path) == {"model__learning_rate": 0.1}
+
+
+def test_read_best_params_error_lists_the_keys_that_were_found(tmp_path):
+    path = tmp_path / "b.json"
+    path.write_text(json.dumps({"something_else": 1}), encoding="utf-8")
+    with pytest.raises(ValueError) as error:
+        read_best_params(path)
+    assert "something_else" in str(error.value)
+
+
+def test_tuning_path_uses_the_configured_folder_and_defaults_to_tuning():
+    config = copy.deepcopy(load_config())
+    config["classification"]["final"].pop("tuning_dir", None)
+    assert tuning_path(config, "xgboost").parts[-2:] == ("tuning", "xgboost_best.json")
+    config["classification"]["final"]["tuning_dir"] = "tuning_optuna"
+    assert tuning_path(config, "xgboost").parts[-2:] == ("tuning_optuna", "xgboost_best.json")
+
+
+def test_summarize_tuning_copes_with_missing_fields():
+    summary = summarize_tuning({}, "tuning_optuna", {"model__max_depth": 3})
+    assert summary["source"] == "tuning_optuna" and summary["n_iter"] is None
+    assert summary["cv_metrics"] == {} and summary["best_params"] == {"model__max_depth": 3}
+
+
+def test_build_final_pipeline_applies_the_tuned_parameters():
+    pipeline = build_final_pipeline("random_forest", load_config(), {"model__max_depth": 7})
+    assert pipeline.get_params()["model__max_depth"] == 7
+
+
+def test_summarize_tuning_reads_the_optuna_result_format_too():
+    optuna = {"method": "optuna", "n_trials": 60, "optimisation_metric": "average_precision",
+              "cv_metrics": {"cv_pr_auc_mean": 0.61}, "validation_metrics": {"pr_auc": 0.64}}
+    summary = summarize_tuning(optuna, "tuning_optuna", {"model__max_depth": 13})
+    assert summary["method"] == "optuna" and summary["n_iter"] == 60
+    assert summary["cv_metrics"] == {"cv_pr_auc_mean": 0.61}
+    assert summary["validation_metrics"] == {"pr_auc": 0.64}
+    random_search = summarize_tuning({"n_iter": 25, "metrics": {"cv_pr_auc_mean": 0.6}}, "tuning", {})
+    assert random_search["n_iter"] == 25 and random_search["cv_metrics"] == {"cv_pr_auc_mean": 0.6}
