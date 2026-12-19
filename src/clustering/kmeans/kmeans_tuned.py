@@ -77,10 +77,10 @@ def main():
         if pd.isna(m["silhouette"]) or pd.isna(m["dbi"]):
             raise optuna.TrialPruned()
         trial.set_user_attr("validation_dbi", m["dbi"])
-        return m["silhouette"], m["distortion"]
+        return m["silhouette"], m["distortion"] #recording dbi but optimizing sil and dist
 
     study = optuna.create_study(
-        directions=["maximize", "minimize"],
+        directions=["maximize", "minimize"], #max sil, min dist
         sampler=optuna.samplers.NSGAIISampler(seed=RANDOM_STATE),
     )
     study.optimize(objective, n_trials=N_TRIALS)
@@ -89,13 +89,13 @@ def main():
         raise RuntimeError("No valid Optuna trials.")
 
     # Pick among Pareto candidates by equal average rank, not a weighted formula.
-    sil_rank = pd.Series([t.values[0] for t in pareto]).rank(
+    sil_rank = pd.Series([t.values[0] for t in pareto]).rank( 
         ascending=False, method="average"
     )
     dist_rank = pd.Series([t.values[1] for t in pareto]).rank(
         ascending=True, method="average"
     )
-    chosen = pareto[int((sil_rank + dist_rank).idxmin())]
+    chosen = pareto[int((sil_rank + dist_rank).idxmin())] #equal avg rank selection
     params = chosen.params
 
     # Fair baseline-vs-tuned comparison on the exact same untouched test set.
