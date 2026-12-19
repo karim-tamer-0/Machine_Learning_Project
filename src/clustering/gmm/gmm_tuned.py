@@ -80,7 +80,7 @@ def main():
         return val_log_likelihood, val_silhouette
 
     study = optuna.create_study(
-        directions=["maximize", "maximize"],
+        directions=["maximize", "maximize"], #likelihood and sil
         sampler=optuna.samplers.TPESampler(seed=RANDOM_STATE)
     )
     study.optimize(objective, n_trials=N_TRIALS)
