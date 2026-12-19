@@ -92,7 +92,7 @@ def main():
     # Transparent default: among Pareto-optimal candidates, choose highest validation log-likelihood.
     # No weighted combination of metrics is used.
     chosen = max(pareto, key=lambda t: t.values[0])
-    trial_rows = []#
+    trial_rows = []
     for t in completed:
         trial_rows.append({
             "trial": t.number,
