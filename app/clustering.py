@@ -11,4 +11,5 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.app.clustering_page import render  # noqa: E402
 
+# Rendering only reads saved outputs under outputs/Clustering; it does not fit or retrain models.
 render()

@@ -60,6 +60,8 @@ MONTHS_ORDER = [
     "December",
 ]
 
+# Text reused in CSV/JSON outputs to make clear that outcome columns are summaries only and
+# never were inputs to fitting, selection or scoring.
 POSTHOC_LABEL = (
     "POST-HOC DESCRIPTIVE ONLY; NOT USED FOR FITTING, TUNING, SCORING, "
     "SELECTION, INTERPRETABILITY OR WEIGHTING"
@@ -95,6 +97,8 @@ def _metric_matched_silhouette(
     X: np.ndarray, labels: np.ndarray, metric: str
 ) -> float:
     """Metric-matched silhouette with an explicit precomputed distance matrix."""
+    # Build the full square distance matrix because silhouette_score(metric="precomputed")
+    # expects one; free it promptly since 10k x 10k float64 is ~800 MB.
     condensed = pdist(X, metric=core.PDIST_METRIC[metric])
     D = squareform(condensed)
     del condensed
@@ -116,6 +120,7 @@ def _top_level(series: pd.Series) -> tuple[str, float]:
     counts = values.value_counts(dropna=False)
     if counts.empty:
         return "", 0.0
+    # Ties at the maximum count are resolved deterministically by sorted level name.
     max_count = int(counts.max())
     levels = sorted(str(level) for level in counts[counts == max_count].index)
     return levels[0], float(max_count / len(values))
@@ -133,6 +138,8 @@ def _prepare_profiling(
     profiling: pd.DataFrame, grouping: dict[str, Any]
 ) -> pd.DataFrame:
     """Recreate engineered fields and apply the committed category grouping."""
+    # Descriptive fields for reporting only; clustering uses the saved weighted feature
+    # matrices, not this profiling table.
     prof = profiling.copy()
     if "TotalNights" not in prof.columns:
         prof["TotalNights"] = prof["StaysInWeekendNights"].astype(float) + prof[
@@ -213,6 +220,8 @@ def _build_cluster_profiles(
     )
     if merged["cluster"].isna().any():
         raise ValueError("Some profiling rows have no final cluster assignment")
+    # One population baseline row followed by one row per cluster; all values are
+    # descriptive summaries in original booking units, not model inputs.
     n_total = len(merged)
     rows = [
         _profile_row(
@@ -263,6 +272,8 @@ def _posthoc_row(
         "cancellation_rate": float(subset["IsCanceled"].astype(float).mean()),
     }
 
+    # Outcome and reservation-status columns are summarized after clustering only; they
+    # are never used to fit, select or score the model.
     status = subset["ReservationStatus"].astype(str)
     status_level, status_share = _top_level(status)
     row["reservation_status_top"] = status_level
@@ -427,6 +438,8 @@ def _build_final_metrics(
     spec_sha: str | None,
     preprocessing_sha: str,
 ) -> pd.DataFrame:
+    # Record which distance the silhouette was measured with. DB and CH do not take a metric
+    # argument here, so they remain Euclidean-based diagnostics even for a Manhattan model.
     metric = str(config["metric"])
     baseline_metric = str(baseline_row["metric"])
     metric_matches_baseline = bool(metric == baseline_metric)
@@ -522,6 +535,8 @@ def _build_baseline_vs_tuned(
         str(row["weighting"]): str(row["metric"]) for _, row in tuned_df.iterrows()
     }
     rows: list[dict[str, Any]] = []
+    # Add deltas relative to that weighting's baseline and mark the one row whose weighting is
+    # the final deployed choice; the comparison table itself remains the shared baseline.
     for _, row in out.iterrows():
         weighting = str(row["weighting"])
         base = baseline_values[weighting]
@@ -633,6 +648,8 @@ def _build_per_linkage_table(
             }
         )
 
+    # Deterministic report order: baseline first, then best-valid candidates by fixed
+    # linkage order (Ward, average, complete) using a stable sort.
     out = pd.DataFrame(rows)
     role_order = {
         "baseline": 0,
@@ -1205,6 +1222,9 @@ def run_final(
     started_utc = common.utc_now()
     stage_start = time.perf_counter()
 
+    # --- Phase 1: Load upstream decisions and resolve selected weighting/artifact set ---
+    # Read the upstream decisions rather than recomputing them. The ADR check explicitly
+    # names the chosen weighting and artifact set, and its trigger flag must agree with it.
     metadata = common.load_preprocessing_metadata(preprocessing_dir)
     selection = _read_json(output_dir / "grid_search" / "grid_search_selection.json")
     adr_check = _read_json(output_dir / "adr_dominance" / "adr_check.json")
@@ -1221,6 +1241,8 @@ def run_final(
     if triggered != (artifact_set == "final_no_adr"):
         raise ValueError("ADR trigger flag and final artifact set disagree")
 
+    # If the ADR rule triggered, every downstream quantity uses the no_adr feature space;
+    # otherwise the full Main representation is used. Directory names mirror the artifact set.
     representation = "no_adr" if triggered else "main"
     final_dir = output_dir / ("final_no_adr" if triggered else "final")
     final_dir.mkdir(parents=True, exist_ok=True)
@@ -1256,6 +1278,9 @@ def run_final(
         "metric": str(cfg["metric"]),
         "k": int(cfg["k"]),
     }
+    # --- Phase 2: Load the saved linkage tree and cut authoritative seed-42 labels ---
+    # Reuse the exact saved tree: the deployed grid tree for Main, or the retained ablation
+    # tree for No-ADR. No clustering model is refit on the full dataset in this stage.
     if triggered:
         z_path = (
             artifact_dir
@@ -1293,6 +1318,8 @@ def run_final(
     )
     tree_labels = labels_by_k[config["k"]]
     if triggered:
+        # Cross-check the tree cut against the labels saved by the ablation stage; this
+        # guarantees the final No-ADR model is the exact fit that was evaluated.
         retained = np.load(
             artifact_dir / "ablations" / selected_weighting / "no_adr_labels.npy"
         )
@@ -1309,6 +1336,9 @@ def run_final(
         cut_amortized,
     )
 
+    # --- Phase 3: Measure nearest-center agreement and score authoritative sample labels ---
+    # Quantify how closely the rule used for unseen bookings reproduces the tree cut on the
+    # seed-42 training sample; those tree labels remain authoritative for sample metrics.
     cluster_ids, centers = core.fit_cluster_centers(
         X_sample, tree_labels, config["metric"]
     )
@@ -1345,7 +1375,9 @@ def run_final(
         core.is_valid_cluster_size(tree_labels),
     )
 
+    # --- Phase 4: Assign all full rows by nearest centers and write assignments ---
     # Assign all 49,859 rows by nearest centers; never refit.
+    # The full matrix is loaded from the selected representation/weighting's saved artifact.
     full_ids, X_full = common.load_full_matrix(
         preprocessing_dir,
         metadata,
@@ -1381,6 +1413,8 @@ def run_final(
             "assignment_method": f"nearest_center_{center_method}_{config['metric']}",
         }
     )
+    # Keep both label sources in assignments.csv: `cluster` is the deployed nearest-center
+    # label, while `tree_label` is filled only for rows in the seed-42 tree sample.
     sample_map = pd.Series(tree_labels, index=sample_ids)
     assignments["tree_label"] = assignments["row_id"].map(sample_map).astype("Int64")
     assignments["is_seed42_sample"] = assignments["row_id"].isin(
@@ -1400,6 +1434,7 @@ def run_final(
     assignments_path = final_dir / "assignments.csv"
     assignments.to_csv(assignments_path, index=False)
 
+    # --- Phase 5: Build profiles, post-hoc summaries, diagnostics and report tables ---
     # Profiles and clearly labelled post-hoc summaries.
     profiling = pd.read_csv(preprocessing_dir / "profiling_clean.csv")
     grouping = _read_json(preprocessing_dir / "category_grouping.json")
@@ -1416,6 +1451,8 @@ def run_final(
     cluster_profiles_path = final_dir / "cluster_profiles.csv"
     cluster_profiles.to_csv(cluster_profiles_path, index=False)
 
+    # The outcome/status table is strictly descriptive and never affects the labels or
+    # scores computed from clustering features.
     posthoc_df = _build_posthoc_outcome_summary(
         prof,
         assignments,
@@ -1522,6 +1559,7 @@ def run_final(
     per_linkage_path = final_dir / "per_linkage_best_valid.csv"
     per_linkage.to_csv(per_linkage_path, index=False)
 
+    # --- Phase 6: Render figures and save reproducibility artifacts and the live bundle ---
     # Figures from the final artifact set.
     dendrogram_path = figures_dir / "dendrogram.png"
     _plot_dendrogram(
@@ -1546,6 +1584,8 @@ def run_final(
     )
 
     # Artifacts for reproducibility.
+    # Save fitted centers and label arrays for reproducibility and the live nearest-center
+    # bundle; these all describe the already-fitted seed-42 tree, not a new model.
     centers_df = pd.DataFrame(centers, columns=feature_columns)
     centers_df.insert(0, "cluster", cluster_ids)
     centers_path = final_artifact_dir / "centers.csv"
@@ -1631,6 +1671,9 @@ def run_final(
         elapsed=elapsed,
     )
 
+    # The JSON summary records decision provenance, sample vs full-assignment views and
+    # output/artifact pointers; run_metadata below is the compact operational record.
+    # --- Phase 7: Assemble the summary, write model/run metadata and return results ---
     summary = {
         "stage": "final",
         "artifact_set": artifact_set,
@@ -1844,6 +1887,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--preprocessing-dir", type=Path, default=common.PREPROCESSING_OUTPUT_DIR
     )
+    # Roots can be redirected for verification runs so tracked outputs/artifacts are not
+    # overwritten; defaults target the standard project directories.
     args = parser.parse_args(argv)
     result = run_final(args.output_dir, args.artifact_dir, args.preprocessing_dir)
     metrics = result["final_metrics"].iloc[0]

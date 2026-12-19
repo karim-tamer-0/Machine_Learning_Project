@@ -32,7 +32,11 @@ from sklearn.metrics import adjusted_rand_score
 from src.clustering import agglomerative_common as common
 from src.clustering import agglomerative_core as core
 
+# Stability anchor is the fixed baseline model, so every tuning comparison has a constant
+# reference independent of which candidate the grid search happened to select.
 ANCHOR_SPEC = {"config_id": core.ANCHOR_CONFIG, "linkage": "ward", "metric": "euclidean", "k": core.ANCHOR_K}
+# Non-42 draws share some rows with the seed-42 reference panel, making uncorrected ARI slightly
+# optimistic. The correction removes each correction seed's own rows from the reference panel.
 FULL_CAVEAT = (
     "Full-panel ARI is slightly optimistic because non-42 training draws overlap "
     "the seed-42 reference panel R (about 2,000 rows each)."
@@ -46,10 +50,13 @@ CORRECTED_CAVEAT = (
 def _sample_matrix_from_full(
     row_ids_full: np.ndarray, X_full: np.ndarray, sample_ids: np.ndarray
 ) -> np.ndarray:
+    # Full matrices are saved in ascending row_id order; fall back to sorting only if needed.
     if not np.all(np.diff(row_ids_full) >= 0):
         order = np.argsort(row_ids_full)
         row_ids_full = row_ids_full[order]
         X_full = X_full[order]
+    # searchsorted locates each sample row in the full matrix; the equality check rejects
+    # missing or mismatched row ids instead of silently assigning the wrong feature vector.
     pos = np.searchsorted(row_ids_full, sample_ids)
     if pos.max() >= len(row_ids_full) or not np.array_equal(row_ids_full[pos], sample_ids):
         raise ValueError("Sample row_ids not found in full matrix")
@@ -75,6 +82,7 @@ def compute_stability_for_weighting(
     can provide seed-42 linkage matrices to reuse for exact fit reuse (e.g. the
     no_adr ablation tree when regenerating final_no_adr stability).
     """
+    # --- Phase 1: Load the full matrix and slice the shared seed-42 reference panel ---
     full_ids, X_full = common.load_full_matrix(
         preprocessing_dir, metadata, weighting, representation, preprocessing_artifact_dir
     )
@@ -92,12 +100,15 @@ def compute_stability_for_weighting(
     X_by_seed: dict[int, np.ndarray] = {}
     Z_cache: dict[tuple[int, str], np.ndarray] = {}
 
+    # --- Phase 2: Fit each seed's tree and assign the fixed reference panel ---
     for seed in seeds:
         s_ids = np.sort(np.asarray(sample_ids_by_seed[seed], dtype=np.int64))
         X_s = _sample_matrix_from_full(full_ids, X_full, s_ids)
         X_by_seed[seed] = X_s
         condensed_by_metric: dict[str, np.ndarray] = {}
 
+        # Build pdist lazily and reuse it across every model for this seed that uses the
+        # same distance; this avoids duplicate O(n^2) work for tuned and anchor fits.
         def get_condensed(metric: str) -> np.ndarray:
             if metric not in condensed_by_metric:
                 logger.info(
@@ -121,6 +132,8 @@ def compute_stability_for_weighting(
             key = (seed, config_id)
             if key not in Z_cache:
                 reuse_z = None
+                # For seed 42, reuse the already-fitted deployed tree (or a supplied extra tree,
+                # such as the no_adr ablation) instead of rebuilding an identical linkage.
                 if seed == core.PRIMARY_SEED and extra_z_source and role in extra_z_source:
                     reuse_z = extra_z_source[role]
                 elif seed == core.PRIMARY_SEED and representation == "main":
@@ -156,6 +169,8 @@ def compute_stability_for_weighting(
 
             labels = core.cut_tree_all_k(Z, [k], expected_n=len(s_ids))[0][k]
             cluster_ids, centers = core.fit_cluster_centers(X_s, labels, metric)
+            # The seed model assigns the SAME fixed seed-42 reference panel every time. ARIs
+            # across seeds are therefore evaluated on common rows, not on different samples.
             assigned = core.assign_nearest_centers(
                 X_ref, cluster_ids, centers, metric
             )
@@ -187,6 +202,7 @@ def compute_stability_for_weighting(
         del condensed_by_metric
         gc.collect()
 
+    # --- Phase 3: Compute full-panel and overlap-corrected pairwise ARI tables ---
     # Full-panel pairwise ARIs and overlap-corrected ARIs per correction seed.
     full_rows: list[dict[str, Any]] = []
     corrected_rows: list[dict[str, Any]] = []
@@ -215,6 +231,8 @@ def compute_stability_for_weighting(
         metric = str(cfg["metric"])
         k = int(cfg["k"])
         labels_by_seed = {s: assignments_by[(role, s)] for s in seeds}
+        # Average only the off-diagonal seed pairs (a < b); identical-seed pairs are 1 by
+        # definition and are kept in the long table only for completeness.
         full_mean, full_vals = pairwise_mean(labels_by_seed)
         for a in seeds:
             for b in seeds:
@@ -236,6 +254,8 @@ def compute_stability_for_weighting(
         corrected_means: dict[int, float] = {}
         for correction_seed in [43, 44, 45, 46]:
             s_ids = np.sort(np.asarray(sample_ids_by_seed[correction_seed], dtype=np.int64))
+            # U_s = R \ S_s: drop reference rows that were in this seed's training sample so
+            # their overlap cannot inflate the ARI between that seed and the others.
             mask = ~np.isin(ref_ids, s_ids)
             u_size = int(mask.sum())
             mean_s, vals_s = pairwise_mean(labels_by_seed, mask=mask)
@@ -284,6 +304,7 @@ def compute_stability_for_weighting(
     full_df = pd.DataFrame(full_rows)
     corrected_df = pd.DataFrame(corrected_rows)
 
+    # --- Phase 4: Build the wide reference-panel assignment table and save per-role metadata ---
     # Wide reference-panel assignments table for this weighting/representation.
     assign_cols = {"row_id": ref_ids}
     for role, _cfg in models:
@@ -387,6 +408,8 @@ def run_stability(
     pairwise_corrected = pd.concat(corrected_frames, ignore_index=True)
     assignments = assignment_frames[0]
     if len(assignment_frames) > 1:
+        # One reference panel serves both weightings; inner-join on row_id produces one wide
+        # assignment table with a column for every weighting/role/seed combination.
         for frame in assignment_frames[1:]:
             assignments = assignments.merge(frame, on="row_id", how="inner")
 
@@ -410,6 +433,7 @@ def run_stability(
         ].to_string(index=False),
     )
 
+    # --- Phase 5: Apply the locked weighting decision rule ---
     # Weighting decision.
     interp_payload = json.loads(
         (output_dir / "interpretability" / "interpretability_summary.json").read_text(encoding="utf-8")
@@ -466,6 +490,8 @@ def run_stability(
         )
         rule = core.adr_dominance_rule(contrib, ari)
         is_selected = weighting == selected_weighting
+        # Only the selected weighting can trigger No-ADR final artifacts; values for the other
+        # weighting are still written so reviewers can compare the two ADR decisions.
         adr_by_weighting[weighting] = {
             **rule,
             "is_selected_weighting": bool(is_selected),
@@ -479,6 +505,8 @@ def run_stability(
             ),
         }
 
+    # This is only a pointer to where final artifacts will be written; the actual final
+    # directory is populated by agglomerative_final, which reuses the no_adr fit if triggered.
     triggered = bool(adr_by_weighting[selected_weighting]["triggers_removal"])
     final_set = "final_no_adr" if triggered else "with_adr"
     final_dir = output_dir / ("final_no_adr" if triggered else "final")
@@ -532,6 +560,7 @@ def run_stability(
         },
     )
 
+    # --- Phase 6: Write run metadata and return stability, decision and ADR results ---
     elapsed = float(time.perf_counter() - stage_start)
     meta = {
         "stage": "stability_decision_and_adr_check",

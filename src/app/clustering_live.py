@@ -29,6 +29,7 @@ def _show(value):
         return str(value)
 
 
+# Maps saved profile column names (written by the agglomerative pipeline) to UI labels.
 AGGLOMERATIVE_PROFILE = {
     "share": "Share of bookings", "mean_LeadTime": "Mean lead time (days)", "mean_ADR": "Mean ADR",
     "mean_Adults": "Mean adults", "mean_TotalNights": "Mean nights",
@@ -45,6 +46,7 @@ def _agglomerative_profile(cluster):
     if not path.exists():
         return None
     table = pd.read_csv(path)
+    # cluster_profiles.csv also contains overall/dataset rows, hence the row_type filter.
     row = table[(table["row_type"] == "cluster") & (table["cluster"] == cluster)]
     if row.empty:
         return None
@@ -85,6 +87,7 @@ def _agglomerative_form(st):
         submitted = st.form_submit_button("Find the segment", type="primary")
     if not submitted:
         return None
+    # The live encoder expects at least one night; reject the empty-stay form before encoding.
     if week_nights + weekend_nights < 1:
         st.error("A booking needs at least one night.")
         return None
@@ -115,6 +118,8 @@ def _render_agglomerative(st):
     st.markdown("**Distance to each segment centre** (smaller is closer)")
     st.bar_chart({f"Segment {i}": d for i, d in result["distances"].items()})
     ordered = sorted(result["distances"].values())
+    # Distances are all computed from the same weighted feature vector; a gap below 10% of
+    # the nearest distance is only a rough visual warning that the choice is borderline.
     if len(ordered) > 1 and ordered[1] - ordered[0] < 0.1 * ordered[0]:
         st.caption("The two closest centres are almost equally far away, so this booking sits on the "
                    "border between two segments.")
@@ -132,6 +137,8 @@ def render_live(st):
         "retrained. The segment numbers match the cluster tables on the other tabs only when the same "
         "version (tuned or baseline) is used.")
 
+    # K-Means/GMM expose baseline and tuned versions independently. Agglomerative has a
+    # single deployed artifact selected by the pipeline, so it is listed once when available.
     models = {algorithm: lc.available_versions(algorithm) for algorithm in ("K-Means", "GMM")}
     usable = [a for a, versions in models.items() if versions]
     if la.is_available():

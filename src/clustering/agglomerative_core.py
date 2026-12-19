@@ -35,6 +35,8 @@ CONFIG_SPECS = {
     "complete_manhattan": {"linkage": "complete", "metric": "manhattan"},
 }
 
+# These constants mirror reports/agglomerative_spec.md. Changing a threshold or tie-break
+# changes the deployed model, so keep them fixed across all evaluation stages.
 K_VALUES = list(range(3, 13))
 SAMPLE_SIZE = 10_000
 PRIMARY_SEED = 42
@@ -106,6 +108,7 @@ def compute_gap_table(
     if len(ks) < 3:
         raise ValueError("At least three k values are required for top-3 gaps")
 
+    # --- Phase 1: Compute Delta(k) from the locked merge-height positions ---
     rows: list[dict[str, Any]] = []
     for k in ks:
         first = n - k
@@ -115,6 +118,7 @@ def compute_gap_table(
         delta = float(Z[first, 2] - Z[second, 2])
         rows.append({"k": k, "delta_k": delta})
 
+    # --- Phase 2: Flag gaps at or above the third-largest Delta(k) threshold ---
     gaps = np.array([row["delta_k"] for row in rows], dtype=float)
     threshold = float(np.sort(gaps)[-3])
     for row in rows:
@@ -174,6 +178,9 @@ def top3_meaningful_flags(deltas: Iterable[float]) -> tuple[list[bool], float]:
 
 def _sort_candidates_for_selection(pool: pd.DataFrame) -> pd.DataFrame:
     ordered = pool.copy()
+    # Deterministic preference order: highest silhouette (rounded to ignore last-bit float
+    # noise), then lower Davies-Bouldin, higher Calinski-Harabasz, smaller k, and finally the
+    # locked CONFIG_ORDER. mergesort keeps the result stable when all keys tie.
     ordered["_cfg_order"] = ordered["config_id"].map(
         {name: i for i, name in enumerate(CONFIG_ORDER)}
     )
@@ -201,6 +208,9 @@ def select_deployed_candidate(candidates: pd.DataFrame, weighting: str) -> dict[
     if subset.empty:
         raise ValueError(f"No grid-search candidates found for {weighting!r}")
 
+    # First discard invalid candidates (too-small clusters, etc.), then prefer candidates
+    # supported by a top-3 merge-height gap. If no valid candidate has a meaningful gap, fall
+    # back to all valid candidates and record that fallback in the selection metadata.
     valid = subset.loc[subset["valid"].astype(bool)].copy()
     if valid.empty:
         raise ValueError(
@@ -244,6 +254,8 @@ def best_valid_per_linkage(
                 }
             )
             continue
+        # Informational summary only: apply the same metric preference (Euclidean before
+        # Manhattan) and score tie-breaks within each linkage, without changing deployment.
         group["_metric_order"] = group["metric"].map(
             {"euclidean": 0, "manhattan": 1}
         )
@@ -313,6 +325,8 @@ def assign_nearest_centers(
     """Assign rows to nearest center; ties go to the lowest cluster label."""
     X_target = np.asarray(X_target, dtype=float)
     centers = np.asarray(centers, dtype=float)
+    # Sort centers by cluster id up front. Then np.argmin's "first minimum" tie-break always
+    # selects the lowest cluster label, independent of the order centers were passed in.
     order = np.argsort(cluster_ids)
     cluster_ids = np.asarray(cluster_ids)[order]
     centers = centers[order]
@@ -320,6 +334,7 @@ def assign_nearest_centers(
     dists = np.empty((n, centers.shape[0]), dtype=float)
     for j, center in enumerate(centers):
         if metric == "euclidean":
+            # Squared Euclidean has the same ordering as Euclidean distance and is cheaper.
             diff = X_target - center
             dists[:, j] = np.sum(diff * diff, axis=1)
         elif metric == "manhattan":
@@ -356,6 +371,10 @@ def compute_block_diagnostics(
         raise ValueError("feature_columns length must match X columns")
 
     col_index = {name: idx for idx, name in enumerate(feature_columns)}
+    # SSB is the between-cluster sum of squares, SST the total sum of squares. Each block's
+    # eta2 is its SSB/SST, while contribution allocates the total SSB across blocks; the
+    # block list must partition feature_columns so contributions sum to about 1.
+    # --- Phase 1: Compute per-column total and between-cluster sums of squares ---
     overall_mean = X.mean(axis=0)
     sst_cols = np.sum((X - overall_mean) ** 2, axis=0)
     ssb_cols = np.zeros(X.shape[1], dtype=float)
@@ -365,6 +384,7 @@ def compute_block_diagnostics(
         cluster_mean = X[mask].mean(axis=0)
         ssb_cols += n_c * (cluster_mean - overall_mean) ** 2
 
+    # --- Phase 2: Aggregate SSB/SST by feature block and validate full coverage ---
     total_ssb = float(ssb_cols.sum())
     rows: list[dict[str, Any]] = []
     assigned: set[str] = set()
@@ -405,6 +425,8 @@ def adr_dominance_rule(
     ari_threshold: float = ADR_ARI_THRESHOLD,
 ) -> dict[str, Any]:
     """Apply the locked two-condition ADR-dominance rule."""
+    # Small tolerance avoids flipping a boundary value such as 0.30000000000000004 due to
+    # floating-point summation; the ARI condition is strict (<) and both must hold.
     condition_1 = bool(float(contribution_adr) >= contribution_threshold - 1e-12)
     condition_2 = bool(float(ari_main_no_adr) < ari_threshold)
     return {
@@ -426,6 +448,8 @@ def _stability_comparison_lead(
     threshold: float = STABILITY_LEAD_THRESHOLD,
 ) -> str:
     eps = 1e-12
+    # A weighting wins on stability only if it leads by at least `threshold` on BOTH the full
+    # pairwise ARI and the overlap-corrected macro ARI; otherwise the comparison is a tie.
     if full_norm - full_var >= threshold - eps and corrected_norm - corrected_var >= threshold - eps:
         return "norm_based"
     if full_var - full_norm >= threshold - eps and corrected_var - corrected_norm >= threshold - eps:
@@ -439,6 +463,7 @@ def decide_weighting(
     threshold: float = STABILITY_LEAD_THRESHOLD,
 ) -> dict[str, Any]:
     """Apply the locked stability + interpretability weighting decision rule."""
+    # --- Phase 1: Compare stability leads for the tuned and anchor roles ---
     comparisons: dict[str, dict[str, Any]] = {}
     for role in ["tuned", "anchor"]:
         sub = stability_summary.loc[stability_summary["model_role"] == role]
@@ -479,6 +504,14 @@ def decide_weighting(
     tuned_outcome = comparisons["tuned"]["lead_outcome"]
     anchor_outcome = comparisons["anchor"]["lead_outcome"]
 
+    # --- Phase 2: Apply interpretability checks when stability does not settle the winner ---
+    # Decision order (locked by the spec):
+    # 1. Compare tuned vs anchor stability for each role; agreement on the same weighting
+    #    makes that weighting the stability_winner.
+    # 2. If stability names a winner and it passes interpretability, deploy it.
+    # 3. Otherwise invoke interpretability: if exactly one passes, pick it; if both pass,
+    #    default to variance_matched; if both fail, prefer fewer failing clusters, then the
+    #    variance_matched default. `reasons`/paths are saved for a transparent audit trail.
     stability_winner: str | None = None
     reasons: list[str] = []
     if tuned_outcome == anchor_outcome and tuned_outcome != "tie":

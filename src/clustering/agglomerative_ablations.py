@@ -34,6 +34,8 @@ from sklearn.metrics import (
 from src.clustering import agglomerative_common as common
 from src.clustering import agglomerative_core as core
 
+# main = full feature space; no_adr drops ADR; no_customer_type drops CustomerType;
+# is_prt retains only the IsPRT country flag instead of the full country block.
 ABLATION_REPRESENTATIONS = ["main", "no_adr", "no_customer_type", "is_prt"]
 
 
@@ -46,6 +48,7 @@ def run_ablations(
     artifact_dir = Path(artifact_dir)
     preprocessing_dir = Path(preprocessing_dir)
 
+    # --- Phase 1: Set up output paths, logging and frozen upstream selection ---
     started_utc = common.utc_now()
     stage_start = time.perf_counter()
     ab_dir = output_dir / "ablations"
@@ -59,6 +62,8 @@ def run_ablations(
 
     metadata = common.load_preprocessing_metadata(preprocessing_dir)
     preproc_meta_sha = common.sha256_file(preprocessing_dir / "preprocessing_metadata.json")
+    # Freeze each weighting's deployed grid-search choice (config and k). Ablations reuse it
+    # exactly; no linkage, distance or k is re-tuned on any representation.
     selection = json.loads(
         (output_dir / "grid_search" / "grid_search_selection.json").read_text(encoding="utf-8")
     )
@@ -68,6 +73,7 @@ def run_ablations(
     logger.info("Spec commit SHA: %s", spec_sha)
     logger.info("Preprocessing metadata sha256=%s", preproc_meta_sha)
 
+    # --- Phase 2: Load each frozen deployed config and its saved Main tree ---
     rows: list[dict[str, Any]] = []
     for weighting in core.WEIGHTINGS:
         cfg = selection["per_weighting"][weighting]
@@ -81,6 +87,8 @@ def run_ablations(
         )
         n = main_X.shape[0]
 
+        # Load the saved deployed tree and verify its cut labels; the main row below reuses
+        # this tree, while altered representations are refitted with the same config and k.
         deployed_z_path = artifact_dir / "linkage" / weighting / f"{config_id}_Z.npy"
         deployed_Z = np.load(deployed_z_path)
         deployed_labels, _, _ = core.cut_tree_all_k(deployed_Z, [k], expected_n=n)
@@ -100,6 +108,7 @@ def run_ablations(
         w_art_dir.mkdir(parents=True, exist_ok=True)
         main_ari_reference = main_labels
 
+        # --- Phase 3: Score each representation with the frozen tree configuration ---
         for representation in ABLATION_REPRESENTATIONS:
             rep_ids, X = common.load_sample_matrix(
                 preprocessing_dir,
@@ -111,6 +120,8 @@ def run_ablations(
                 raise ValueError(
                     f"Sample row order mismatch for {weighting}/{representation}"
                 )
+            # ARI_vs_main is only comparable when both label arrays refer to the same bookings
+            # in the same order with the same sample size.
             n_rep = X.shape[0]
             if n_rep != n:
                 raise ValueError("Unexpected sample size mismatch across representations")
@@ -151,8 +162,12 @@ def run_ablations(
             if representation == "main" and not np.array_equal(labels, main_labels):
                 raise ValueError("Main ablation labels differ from deployed tree-cut labels")
 
+            # Only the no_adr artifacts are retained for optional reuse by the final stage if
+            # the ADR-dominance rule fires; all representations' labels are saved for checks.
             np.save(w_art_dir / f"{representation}_labels.npy", labels)
 
+            # The square precomputed matrix is needed for silhouette only; drop it immediately
+            # so memory stays bounded across the four representations and two weightings.
             D = squareform(condensed)
             del condensed
             gc.collect()
@@ -165,6 +180,8 @@ def run_ablations(
             _, counts = np.unique(labels, return_counts=True)
             share = float(counts.min() / n)
             valid = bool(core.is_valid_cluster_size(labels))
+            # ARI compares partition membership, not label numbering, so cluster ids may be
+            # permuted between representations and the score remains valid.
             ari_vs_main = (
                 1.0
                 if representation == "main"
@@ -221,6 +238,7 @@ def run_ablations(
                 }
             )
 
+        # --- Phase 4: Retain no_adr artifacts for possible exact reuse by the final stage ---
         # Save no_adr sample row ids and an explicit artifact metadata record.
         if not (w_art_dir / "no_adr_sample_row_ids.npy").exists():
             np.save(w_art_dir / "no_adr_sample_row_ids.npy", main_ids)
@@ -244,6 +262,7 @@ def run_ablations(
             json.dumps(common.json_safe(no_adr_meta), indent=2), encoding="utf-8"
         )
 
+    # --- Phase 5: Write the ablation table and run metadata ---
     ablation_df = pd.DataFrame(rows)
     ablation_df.to_csv(ab_dir / "ablation_results.csv", index=False)
 

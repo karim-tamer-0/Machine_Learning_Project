@@ -16,6 +16,7 @@ from pathlib import Path
 from src.data.loader import PROJECT_ROOT
 
 REGRESSION_SELECTION = PROJECT_ROOT / "outputs" / "regression" / "Milestone 2" / "comparison" / "selection.json"
+# Checked in order: use the Optuna comparison selection when present, otherwise the original one.
 CLASSIFICATION_SELECTIONS = (
     PROJECT_ROOT / "outputs" / "classification" / "comparison_optuna" / "selection.json",
     PROJECT_ROOT / "outputs" / "classification" / "comparison" / "selection.json",
@@ -75,6 +76,9 @@ def headline(task):
 
             table = comparison_table()
             if table is not None and table["Silhouette"].notna().any():
+                # Landing-page summary only: this table mixes algorithms and baseline/tuned
+                # versions (which can use different feature spaces or metrics), so the highest
+                # silhouette is not a formal like-for-like cross-algorithm ranking.
                 best = table.sort_values("Silhouette", ascending=False).iloc[0]
                 return (f"{table['Algorithm'].nunique()} algorithms, best silhouette "
                         f"{best['Silhouette']:.3f} ({best['Algorithm']}, {best['Version'].lower()})")
@@ -83,6 +87,7 @@ def headline(task):
 
 
 # ----------------------------------------------------------------------------- pages
+# Populated once by build_navigation(); _back_link and card buttons rely on these IDs existing.
 _PAGES = {}  # task id -> st.Page, filled by build_navigation() so pages can link to each other
 
 
@@ -98,6 +103,8 @@ def _run_task(task, module_name):
     import streamlit as st
 
     _back_link(st)
+    # Import the task page lazily inside the try below so an import error can be shown
+    # on screen without taking down the rest of the app.
     try:
         page = importlib.import_module(module_name)
     except Exception as error:  # noqa: BLE001  (show any import problem on screen)

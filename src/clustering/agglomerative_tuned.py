@@ -45,6 +45,7 @@ def run_grid_search(
     artifact_dir = Path(artifact_dir)
     preprocessing_dir = Path(preprocessing_dir)
 
+    # --- Phase 1: Set up output paths, logging and provenance metadata ---
     started_utc = common.utc_now()
     stage_start = time.perf_counter()
     grid_dir = output_dir / "grid_search"
@@ -69,6 +70,7 @@ def run_grid_search(
     preproc_meta_sha = common.sha256_file(preproc_meta_path)
     logger.info("Loaded preprocessing metadata sha256=%s", preproc_meta_sha)
 
+    # --- Phase 2: Build trees, k cuts and merge-gap diagnostics for every configuration ---
     candidates: list[dict[str, Any]] = []
     tree_summary: list[dict[str, Any]] = []
     sample_X: dict[str, np.ndarray] = {}
@@ -87,6 +89,8 @@ def run_grid_search(
         )
 
         for distance_metric in ["euclidean", "manhattan"]:
+            # Configurations sharing a distance are all built from the same condensed pdist
+            # vector; only lineages that need that metric are grouped here.
             metric_configs = [
                 cid
                 for cid in core.CONFIG_ORDER
@@ -107,6 +111,9 @@ def run_grid_search(
                 time.perf_counter() - t0,
             )
 
+            # Keep each configuration's tree cuts and merge-gap diagnostics while the full
+            # sample is in memory; the condensed distances are later expanded once per metric
+            # into a square matrix so silhouette can be evaluated with precomputed distances.
             trees: dict[str, dict[str, Any]] = {}
             for config_id in metric_configs:
                 spec = core.CONFIG_SPECS[config_id]
@@ -175,6 +182,7 @@ def run_grid_search(
                     }
                 )
 
+            # --- Phase 3: Expand distances and score every k cut with metric-matched metrics ---
             logger.info(
                 "Weighting %s / metric %s: constructing square precomputed distance matrix "
                 "(10,000 x 10,000 float64, ~%.1f MB); condensed vector (~%.1f MB) remains "
@@ -187,6 +195,8 @@ def run_grid_search(
             D = squareform(condensed)
             del condensed
             gc.collect()
+            # Free the condensed vector before scoring; the square matrix is temporary and
+            # is deleted after this metric's configurations have all been scored.
             logger.info(
                 "Weighting %s / metric %s: freed condensed distance vector; square matrix "
                 "retained only for silhouette computation",
@@ -239,6 +249,7 @@ def run_grid_search(
                 distance_metric,
             )
 
+    # --- Phase 4: Validate the grid, select one deployed candidate per weighting and mark it ---
     candidate_df = pd.DataFrame(candidates)
     expected_total = len(core.WEIGHTINGS) * len(core.CONFIG_ORDER) * len(core.K_VALUES)
     if len(candidate_df) != expected_total:
@@ -250,6 +261,8 @@ def run_grid_search(
     candidate_df["selected"] = False
     for weighting in core.WEIGHTINGS:
         selected = core.select_deployed_candidate(candidate_df, weighting)
+        # Mark exactly one selected row per weighting according to the locked rule; raising on
+        # a non-unique match prevents silently writing an ambiguous candidate audit table.
         selected_by_weighting[weighting] = selected
         mask = (
             (candidate_df["weighting"] == weighting)
@@ -281,6 +294,7 @@ def run_grid_search(
     candidate_df.to_csv(grid_dir / "grid_search_candidates.csv", index=False)
     tree_summary_df.to_csv(grid_dir / "linkage_tree_summary.csv", index=False)
 
+    # --- Phase 5: Run standalone refit timing checks and build tuned/per-linkage tables ---
     # Fresh standalone sklearn fit timing + tree-cut vs refit ARI for tuned rows.
     tuned_rows: list[dict[str, Any]] = []
     per_linkage_frames: list[pd.DataFrame] = []
@@ -335,6 +349,8 @@ def run_grid_search(
         )
 
         per_linkage = core.best_valid_per_linkage(candidate_df, weighting)
+        # Flag the per-linkage summary row that is also the actually deployed model for this
+        # weighting; other rows are for comparison only.
         per_linkage["is_deployed"] = [
             bool(
                 row.available
@@ -353,6 +369,9 @@ def run_grid_search(
     tuned_df.to_csv(grid_dir / "tuned_metrics.csv", index=False)
     per_linkage_df.to_csv(grid_dir / "per_linkage_best_valid.csv", index=False)
 
+    # --- Phase 6: Write the selection audit and complete grid-search run metadata ---
+    # Persist the complete search definition beside the selected candidates so the tuning
+    # decision can be audited without re-running the (memory-heavy) grid search.
     selection_payload = {
         "method": "grid_search",
         "search_space": {

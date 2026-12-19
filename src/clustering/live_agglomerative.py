@@ -43,6 +43,8 @@ MONTH_NAMES = list(ap.MONTHS)  # January ... December
 # ----------------------------------------------------------------------------- loading
 def find_final_bundle():
     """Path of the saved final bundle (the newest one if there are several), or None."""
+    # Artifacts are stored per run as .../final/<run>/final_bundle.joblib. Using modification
+    # time means a fresh pipeline run automatically becomes the model used by the live form.
     found = sorted(FINAL_ARTIFACT_ROOT.glob("*/*/final_bundle.joblib"), key=lambda p: p.stat().st_mtime)
     return found[-1] if found else None
 
@@ -62,6 +64,8 @@ def load_bundles():
 
 def _shares(prep):
     """Category level shares per block, in the layout `block_weights` expects."""
+    # The preprocessing metadata stores grouping keys in snake_case, while block_weights uses
+    # the feature-block names below.
     info = prep["grouping_info"]
     return {"Meal": info["meal_levels"], "MarketSegment": info["market_segment_levels"],
             "ReservedRoomType": info["room_levels"], "CustomerType": info["customer_type_levels"],
@@ -70,6 +74,8 @@ def _shares(prep):
 
 def form_options(prep):
     """Choices for the form fields: the levels seen in training."""
+    # "Other" is a catch-all dummy rather than a real bookable room type, so it is omitted from
+    # the dropdown. The encoder still maps any non-kept room value to that fallback bucket.
     info, shares = prep["grouping_info"], _shares(prep)
     return {
         "meal": sorted(shares["Meal"]), "market_segment": sorted(shares["MarketSegment"]),
@@ -88,6 +94,8 @@ def _transform(prep, name, capped):
     if choice == "log1p":
         return np.log1p(capped)
     if choice == "yeo_johnson":
+        # Reuse the transformer fitted on the training sample; fitting a new one per booking
+        # would change the scale of every other feature the encoder expects.
         return prep["yeo_johnson_transformers"][name].transform(capped.reshape(-1, 1)).ravel()
     raise ValueError(f"Unknown transform {choice!r} for {name}")
 
@@ -100,6 +108,7 @@ def encode_frame(prep, raw, feature_columns, weighting):
     CustomerType and Country. Rows are expected to satisfy the cleaning rules (at least one
     night, at least one adult); the form enforces that.
     """
+    # --- Phase 1: Cap, transform and standardize the numeric feature block ---
     caps, shares, info = prep["caps"], _shares(prep), prep["grouping_info"]
     month_stats = prep["month_stats"]
     num = lambda column: pd.to_numeric(raw[column], errors="coerce").to_numpy(dtype=float)  # noqa: E731
@@ -111,11 +120,14 @@ def encode_frame(prep, raw, feature_columns, weighting):
     scaled = prep["numeric_scaler"].transform(numeric)  # columns follow ap.NUMERIC_FEATURES
     features = pd.DataFrame(scaled, columns=ap.NUMERIC_FEATURES, index=raw.index)
 
+    # --- Phase 2: Derive 0/1 flags and cyclical month features ---
     features["HasChildren"] = ((num("Children") + num("Babies")) > 0).astype(float)
     features["HasWeekendNight"] = (num("StaysInWeekendNights") > 0).astype(float)
     country = raw["Country"].astype("string")
     features["IsPRT"] = (country == "PRT").fillna(False).astype(float).to_numpy()
 
+    # Month is cyclical: encode sin/cos, then apply the same weighting computed for the month
+    # block. Unlike training-level grouping, an unrecognised form month is an input error.
     month = raw["ArrivalDateMonth"].astype("string").map(ap.MONTHS)
     if month.isna().any():
         raise ValueError("ArrivalDateMonth must be a month name such as 'July'.")
@@ -124,6 +136,9 @@ def encode_frame(prep, raw, feature_columns, weighting):
     features["month_sin"] = np.sin(angle) * month_weight
     features["month_cos"] = np.cos(angle) * month_weight
 
+    # --- Phase 3: Apply training grouping and block weights, then align columns ---
+    # Anything outside the kept training levels falls into the synthetic "Other" bucket before
+    # one-hot encoding, matching how rare/unseen categories were treated during preprocessing.
     kept_rooms = [level for level in shares["ReservedRoomType"] if level != "Other"]
     grouped = {
         "Meal": raw["Meal"].astype("string").replace(ap.MEAL_MAPPING),
@@ -138,6 +153,7 @@ def encode_frame(prep, raw, feature_columns, weighting):
         weight, _ = ap.block_weights(block, weighting, shares, month_stats)
         for level in sorted(shares[block]):
             features[f"{block}_{level}"] = (values == level).astype(float).to_numpy() * weight
+    # Align to the exact saved training column order; any absent block columns become 0.
     return features.reindex(columns=list(feature_columns), fill_value=0.0)
 
 
@@ -160,6 +176,8 @@ def booking_to_frame(booking):
 # ----------------------------------------------------------------------------- assignment
 def assign_matrix(final, X):
     """Nearest-center segment for encoded rows (the same rule the pipeline uses for non-sample rows)."""
+    # `assign_nearest_centers` owns the distance and tie-breaking rules (ties go to the lowest
+    # cluster id), so live assignment cannot disagree with the pipeline's labelling.
     labels = core.assign_nearest_centers(X, final["cluster_ids"], final["centers"], final["config"]["metric"])
     return labels
 
@@ -174,6 +192,7 @@ def assign(booking, bundles=None):
     X = encode_frame(prep, booking_to_frame(booking), final["feature_columns"],
                      final["weighting"]).to_numpy(dtype=float)
     cluster = int(assign_matrix(final, X)[0])
+    # Report distances with the model's own metric: L1 for Manhattan, L2 for Euclidean.
     diff = X - np.asarray(final["centers"], dtype=float)
     metric = final["config"]["metric"]
     distances = np.abs(diff).sum(axis=1) if metric == "manhattan" else np.sqrt((diff ** 2).sum(axis=1))
@@ -193,6 +212,7 @@ def check(rows=None):
        carry the tree-cut label, so a small difference there is expected.
     Prints a summary and returns True when everything is consistent.
     """
+    # --- Phase 1: Re-encode cleaned bookings and compare with the saved feature matrix ---
     prep, final = load_bundles()
     clean, _, _ = ap.clean_and_deduplicate(ap.load_source_table(ap.DEFAULT_INPUT))
     matrix_path = (ap.DEFAULT_ARTIFACT_DIR / "full_matrices" / final["weighting"] / f"{final['representation']}.csv.gz")
@@ -206,8 +226,11 @@ def check(rows=None):
     print(f"Feature matrix: {len(saved):,} rows x {len(features)} columns, largest difference "
           f"{worst:.2e} -> {'MATCH' if ok else 'MISMATCH'}")
 
+    # --- Phase 2: Compare nearest-center labels with the saved final assignments ---
     X = encode_frame(prep, clean, final["feature_columns"], final["weighting"]).to_numpy(dtype=float)
     mine = assign_matrix(final, X)
+    # Saved full labels use tree-cut labels for the sample and nearest-center labels for the
+    # rest. Reindex by row_id because saved rows need not be in the cleaned dataframe's order.
     expected = pd.Series(final["full_labels"], index=final["full_row_ids"]).reindex(clean["row_id"]).to_numpy()
     in_sample = clean["row_id"].isin(final["sample_row_ids"]).to_numpy()
     outside_same = bool((mine[~in_sample] == expected[~in_sample]).all())

@@ -15,4 +15,6 @@ def set_page_config_once(**kwargs):
     try:
         st.set_page_config(**kwargs)
     except StreamlitAPIException:
+        # Streamlit forbids a second call in the same script run; the existing configuration
+        # (normally set by the home page) is already the one we want, so swallow the error.
         pass

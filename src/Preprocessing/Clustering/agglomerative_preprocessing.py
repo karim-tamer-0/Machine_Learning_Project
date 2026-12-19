@@ -69,6 +69,8 @@ SOURCE_COLUMNS = [
     "ReservationStatusDate",
 ]
 
+# Non-booking-time/post-booking columns are excluded from clustering features but remain in
+# profiling_clean.csv for description and after-the-fact checks only.
 EXCLUDED_COLUMNS = [
     "IsCanceled",
     "ReservationStatus",
@@ -126,6 +128,8 @@ MONTHS = {
     "December": 12,
 }
 
+# Predeclared preprocessing and sampling choices. Keep these fixed before inspecting
+# clustering scores so transforms, caps and sample sizes are not tuned to the result.
 CAP_PERCENTILE = 0.99
 TOTAL_NIGHTS_CAP = 14.0
 RARE_ROOM_THRESHOLD = 0.01
@@ -189,6 +193,8 @@ def load_source_table(path: Path = DEFAULT_INPUT) -> pd.DataFrame:
     """Load H2 and strip whitespace from string columns and column names."""
     df = pd.read_csv(path)
     df.columns = [str(c).strip() for c in df.columns]
+    # The locked 31-column order is checked exactly, not just by set membership, so column
+    # positions and later concatenations stay consistent across runs.
     if list(df.columns) != SOURCE_COLUMNS:
         missing = sorted(set(SOURCE_COLUMNS) - set(df.columns))
         extra = sorted(set(df.columns) - set(SOURCE_COLUMNS))
@@ -207,6 +213,7 @@ def clean_and_deduplicate(
     df = raw.copy()
     steps: list[dict[str, Any]] = []
 
+    # `remove` always records before/after counts, building the auditable cleaning waterfall.
     def record(step: str, before: int, removed: int, remaining: int, notes: str = "") -> None:
         steps.append(
             {
@@ -226,6 +233,7 @@ def clean_and_deduplicate(
         df = df.loc[~mask].reset_index(drop=True)
         record(step, before, removed, len(df), notes)
 
+    # --- Phase 1: Run the predeclared cleaning waterfall with audited counts ---
     record("Load source H2", len(df), 0, len(df), "Whitespace-stripped source table.")
 
     # 1. Full-row deduplication on the normalized source table.
@@ -266,6 +274,8 @@ def clean_and_deduplicate(
 
     remove(df["TotalNights"] == 0, "Remove zero-night rows", "TotalNights == 0.")
 
+    # Recompute the guest mask after dropping zero-night rows so its index aligns with the
+    # reset dataframe.
     guests = df["Adults"] + df["Children"] + df["Babies"]
     remove(guests == 0, "Remove zero-guest rows", "Adults + Children + Babies == 0.")
 
@@ -289,6 +299,7 @@ def clean_and_deduplicate(
         "Removed the ADR = 5400 data-entry error.",
     )
 
+    # --- Phase 2: Derive flags, deduplicate on the feature key and assign stable row ids ---
     # Derived features. These are created before feature-key deduplication.
     df["HasChildren"] = ((df["Children"] + df["Babies"]) > 0).astype(int)
     df["HasWeekendNight"] = (df["StaysInWeekendNights"] > 0).astype(int)
@@ -303,6 +314,8 @@ def clean_and_deduplicate(
         "Duplicates on final raw/engineered clustering key, before capping/encoding.",
     )
 
+    # Row identities are assigned only after deduplication/filtering, so row_id is a stable
+    # 0..n-1 key shared by all downstream weights, representations and sample draws.
     df.insert(0, "row_id", np.arange(len(df), dtype=np.int64))
     keep_columns = ["row_id"] + SOURCE_COLUMNS + ["TotalNights", "HasChildren", "HasWeekendNight"]
     df = df[keep_columns]
@@ -356,6 +369,8 @@ def _transform_skew_table(
     capped = np.minimum(values, cap)
     rows_above_cap = int((values > cap).sum())
 
+    # Compute all three candidate transforms on the capped values, including the reference
+    # identity row for reporting. Selection uses only selectable (non-reference) rows.
     yj = PowerTransformer(method="yeo-johnson", standardize=False)
     yj_values = yj.fit_transform(capped.reshape(-1, 1)).ravel()
     candidate_arrays = {
@@ -424,6 +439,9 @@ def build_transforms(clean: pd.DataFrame) -> TransformResult:
     adr_values = clean["ADR"].to_numpy(dtype=float)
     nights_values = clean["TotalNights"].to_numpy(dtype=float)
 
+    # Caps come from the cleaned population (99th percentile for LeadTime/ADR, fixed 14-night
+    # cap for TotalNights). ADR is only capped; LeadTime and TotalNights also get the
+    # predeclared skew-based transform, and Adults is used as-is.
     lead_cap = float(np.quantile(lead_values, CAP_PERCENTILE))
     adr_cap = float(np.quantile(adr_values, CAP_PERCENTILE))
     nights_cap = float(TOTAL_NIGHTS_CAP)
@@ -483,6 +501,8 @@ def build_numeric_scaled(
     raw_numeric = pd.DataFrame(
         {feature: transform_result.transformed_arrays[feature] for feature in NUMERIC_FEATURES}
     )
+    # Standardize on the full cleaned population, not on the 10k clustering sample, so every
+    # weighting/representation and the live encoder share one consistent numeric scale.
     scaler = StandardScaler()
     scaled = scaler.fit_transform(raw_numeric.to_numpy(dtype=float))
     numeric_scaled = pd.DataFrame(scaled, columns=NUMERIC_FEATURES)
@@ -502,6 +522,7 @@ def group_categories(clean: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]
     grouped["MarketSegment"] = clean["MarketSegment"].astype("string")
     grouped["CustomerType"] = clean["CustomerType"].astype("string")
 
+    # Room levels below the 1% share threshold are collapsed into a synthetic "Other" bucket.
     room_share = clean["ReservedRoomType"].astype("string").value_counts(normalize=True)
     rare_rooms = sorted(room_share.loc[room_share < RARE_ROOM_THRESHOLD].index.tolist())
     kept_rooms = room_share.loc[room_share >= RARE_ROOM_THRESHOLD].index
@@ -511,6 +532,9 @@ def group_categories(clean: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]
         .where(clean["ReservedRoomType"].astype("string").isin(kept_rooms), "Other")
     )
 
+    # Keep the 15 most frequent countries by frequency order; all other/missing countries
+    # become "Other". Country levels are sorted later for matrix columns, while this saved
+    # frequency order is used by the live dropdown.
     country_filled = clean["Country"].astype("string").fillna("__MISSING__")
     top_countries_freq_order = (
         country_filled.value_counts().head(TOP_N_COUNTRIES).index.tolist()
@@ -549,6 +573,9 @@ def build_month_features(clean: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, f
     )
     if month_number.isna().any():
         raise ValueError("ArrivalDateMonth contains missing or unknown month names.")
+    # Months are cyclical, so represent them by sin/cos at equal angle spacing. The variances
+    # are saved so norm_based (fixed 1/sqrt(2) per column) and variance_matched (block variance 1)
+    # can weight this pair consistently later.
     angle = 2.0 * np.pi * (month_number.to_numpy(dtype=float) - 1.0) / 12.0
     month_df = pd.DataFrame(
         {
@@ -599,8 +626,12 @@ def block_weights(block: str, weighting: str, shares: dict[str, dict[str, float]
 
     p = shares[block]
     if weighting == "norm_based":
+        # Equal total weight per block: each of d levels receives 1/sqrt(d), making the
+        # block's expected one-hot norm independent of how many categories it has.
         return float(1.0 / np.sqrt(len(p))), p
     if weighting == "variance_matched":
+        # Under independent Bernoulli(p_j) indicators, sum(w^2 p_j(1-p_j)) = w^2(1 - sum p^2).
+        # Choosing w = 1/sqrt(1 - sum p^2) gives every categorical block variance 1.
         denom = 1.0 - float(sum(v * v for v in p.values()))
         if denom <= 0:
             raise ValueError(f"Block {block!r} has zero variance.")
@@ -647,6 +678,7 @@ def build_matrix(
         )
 
     # 0/1 flags, intentionally unscaled in both weightings.
+    # `is_prt` keeps only this single Portugal flag in place of the full country block.
     flag_cols = ["HasChildren", "HasWeekendNight"]
     if representation == "is_prt":
         flag_cols.append("IsPRT")
@@ -683,6 +715,8 @@ def build_matrix(
     )
 
     # One-hot categorical blocks (all d levels, no reference dropped).
+    # Ablations drop a whole block rather than merely zeroing its weights so representation
+    # differences are visible as a different feature space and variance total.
     cat_blocks = ["Meal", "MarketSegment", "ReservedRoomType", "CustomerType", "Country"]
     if representation == "no_customer_type":
         cat_blocks = [b for b in cat_blocks if b != "CustomerType"]
@@ -705,6 +739,8 @@ def build_matrix(
             )
             features[col_name] = values
             column_names.append(col_name)
+        # Variance_matched deliberately normalizes each categorical block to variance 1;
+        # norm_based leaves variance = (1 - sum p^2)/d, which depends on the level shares.
         sum_p_sq = float(sum(v * v for v in p.values()))
         if weighting == "norm_based":
             block_var = (1.0 - sum_p_sq) / d
@@ -837,6 +873,8 @@ def draw_samples(row_ids: np.ndarray, seeds: list[int] = STABILITY_SEEDS) -> tup
         if SAMPLE_SIZE > len(row_ids):
             raise ValueError(f"Sample size {SAMPLE_SIZE} exceeds population {len(row_ids)}.")
         rng = np.random.default_rng(seed)
+        # Sort chosen row_ids after sampling so sample matrices are stored in a stable order
+        # independent of the RNG's draw order; row_id still identifies each selected booking.
         chosen = np.sort(rng.choice(row_ids, size=SAMPLE_SIZE, replace=False))
         if len(np.unique(chosen)) != SAMPLE_SIZE:
             raise ValueError(f"Sample for seed {seed} contains duplicate row_ids.")
@@ -879,11 +917,13 @@ class PreprocessingState:
 
 
 def build_preprocessing_state(input_path: Path = DEFAULT_INPUT) -> PreprocessingState:
+    # --- Phase 1: Load raw input and run the audited cleaning waterfall ---
     input_path = Path(input_path)
     raw = load_source_table(input_path)
     raw_shape = (int(raw.shape[0]), int(raw.shape[1]))
     clean, waterfall, cleaning_details = clean_and_deduplicate(raw)
 
+    # --- Phase 2: Fit predeclared transforms, category grouping, month features and flags ---
     transform_result = build_transforms(clean)
     numeric_scaled, numeric_scaler = build_numeric_scaled(clean, transform_result)
     grouped, grouping_payload = group_categories(clean)
@@ -892,6 +932,9 @@ def build_preprocessing_state(input_path: Path = DEFAULT_INPUT) -> Preprocessing
     month_df, month_stats = build_month_features(clean)
     flags = build_flags(clean, grouped)
 
+    # --- Phase 3: Assemble every weighting/representation matrix and block-variance report ---
+    # Build all 2 weightings x 4 representations from the same cleaned rows and sample draws,
+    # so representations differ only in the intended feature-space ablation.
     matrices: dict[str, dict[str, pd.DataFrame]] = {}
     matrix_metadata: dict[str, dict[str, dict[str, Any]]] = {}
     for weighting in WEIGHTINGS:
@@ -918,6 +961,7 @@ def build_preprocessing_state(input_path: Path = DEFAULT_INPUT) -> Preprocessing
         shares=shares,
     )
 
+    # --- Phase 4: Draw deterministic stability samples and return the preprocessing state ---
     samples, sample_table = draw_samples(clean["row_id"].to_numpy())
     profiling_table = clean[["row_id"] + SOURCE_COLUMNS].copy()
 
@@ -950,6 +994,8 @@ def build_preprocessing_state(input_path: Path = DEFAULT_INPUT) -> Preprocessing
 
 
 def _build_metadata(state: PreprocessingState) -> dict[str, Any]:
+    # Metadata is the contract downstream stages and the live encoder read: input hash,
+    # cleaning counts, caps/transforms/scaler state, grouping levels and matrix schemas.
     matrix_metadata = {
         weighting: {
             representation: dict(meta)
@@ -1002,6 +1048,7 @@ def save_preprocessing_outputs(
     output_dir.mkdir(parents=True, exist_ok=True)
     artifact_dir.mkdir(parents=True, exist_ok=True)
 
+    # --- Phase 1: Write preprocessing tables and category grouping ---
     state.waterfall.to_csv(output_dir / "cleaning_waterfall.csv", index=False)
     state.profiling_table.to_csv(output_dir / "profiling_clean.csv", index=False)
     state.transforms.to_csv(output_dir / "transform_skewness.csv", index=False)
@@ -1011,11 +1058,14 @@ def save_preprocessing_outputs(
         json.dumps(_json_safe(state.grouping_info), indent=2), encoding="utf-8"
     )
 
+    # --- Phase 2: Build metadata and write sample/full matrices per weighting and representation ---
     metadata = _build_metadata(state)
     primary_ids = state.samples[PRIMARY_SEED]
     matrix_dir = output_dir / "matrices"
     full_dir = artifact_dir / "full_matrices"
 
+    # Sample matrices (10k rows) stay under outputs for quick inspection and downstream
+    # metrics; full 49,859-row matrices are gzipped under artifacts because they are large.
     for weighting in WEIGHTINGS:
         for representation in REPRESENTATIONS:
             matrix = state.matrices[weighting][representation]
@@ -1036,6 +1086,7 @@ def save_preprocessing_outputs(
             meta["sample_rows"] = int(len(sample_matrix))
             meta["full_rows"] = int(len(matrix))
 
+    # --- Phase 3: Write metadata files and the live preprocessing bundle ---
     (output_dir / "preprocessing_metadata.json").write_text(
         json.dumps(metadata, indent=2), encoding="utf-8"
     )
@@ -1043,6 +1094,8 @@ def save_preprocessing_outputs(
         json.dumps(metadata, indent=2), encoding="utf-8"
     )
 
+    # The bundle contains only fitted objects and metadata needed to encode a new booking
+    # exactly as training did; it is loaded by live_agglomerative without refitting anything.
     bundle = {
         "caps": state.caps,
         "selected_transforms": state.selected_transforms,
@@ -1090,6 +1143,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Build deterministic agglomerative-clustering preprocessing outputs."
     )
+    # Both output and artifact roots are configurable so a verification run can be sent to
+    # temporary directories without overwriting tracked deliverables.
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="Path to H2 CSV.")
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     parser.add_argument("--artifact-dir", type=Path, default=DEFAULT_ARTIFACT_DIR)

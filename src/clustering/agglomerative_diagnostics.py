@@ -38,6 +38,8 @@ MONTHS_ORDER = [
     "November",
     "December",
 ]
+# Interpretability checks are computed on original booking attributes, not on weighted model
+# columns: continuous variables are compared by means, categorical/flag groups by level shares.
 CONTINUOUS_ATTRS = ["LeadTime", "ADR", "Adults", "TotalNights"]
 SHARE_ATTRS = [
     "HasChildren",
@@ -49,10 +51,13 @@ SHARE_ATTRS = [
     "CustomerType",
     "Country",
 ]
+# Tolerance for inclusive threshold comparisons.
 EPS = 1e-12
 
 
 def _pooled_sd(vals_a: np.ndarray, vals_b: np.ndarray) -> float:
+    # Two-sample pooled standard deviation with sample (ddof=1) variances. A group with
+    # fewer than two rows contributes zero variance instead of producing NaN.
     na = len(vals_a)
     nb = len(vals_b)
     va = float(np.var(vals_a, ddof=1)) if na > 1 else 0.0
@@ -69,9 +74,11 @@ def _continuous_pair_diff(vals_a: np.ndarray, vals_b: np.ndarray) -> dict[str, A
     abs_diff = abs(mean_a - mean_b)
     sd = _pooled_sd(vals_a, vals_b)
     if sd == 0.0:
+        # With no spread in either group, any non-trivial mean gap is treated as different.
         margin = 0.0
         differs = bool(abs_diff > 1e-12)
     else:
+        # A continuous attribute "distinguishes" when the mean gap reaches half a pooled SD.
         margin = INTERPRETABILITY_CONTINUOUS_MARGIN * sd
         differs = bool(abs_diff >= margin - EPS)
     return {
@@ -94,6 +101,8 @@ def _share_pair_diff(
     levels: list[str],
     overall_shares: np.ndarray,
 ) -> dict[str, Any]:
+    # `overall_shares` is the whole-sample share of each level; it is used to mark whether a
+    # differing level is rare overall (which would make the difference depend on a tiny group).
     diffs = np.abs(shares_a - shares_b)
     max_diff = float(diffs.max())
     differs = bool(max_diff >= INTERPRETABILITY_SHARE_MARGIN - EPS)
@@ -122,6 +131,8 @@ def _build_attribute_values(
     profiling: pd.DataFrame,
     grouping_info: dict[str, Any],
 ) -> dict[str, dict[str, Any]]:
+    # Align the profiling table to the sample matrix's row order, then rebuild the derived
+    # flags/groupings using the same rules saved in category_grouping.json by preprocessing.
     prof = profiling.set_index("row_id").loc[sample_ids].copy()
     attrs: dict[str, dict[str, Any]] = {}
 
@@ -267,6 +278,7 @@ def evaluate_interpretability_for_weighting(
     cluster_ids = [int(c) for c in np.unique(labels)]
     masks = {c: labels == c for c in cluster_ids}
 
+    # --- Phase 1: Compare every cluster with the pooled rest and with other clusters ---
     # All pairwise difference tables in both directions (same result, symmetric).
     pairwise: dict[tuple[int, int], dict[str, dict[str, Any]]] = {}
     for i, c in enumerate(cluster_ids):
@@ -279,6 +291,8 @@ def evaluate_interpretability_for_weighting(
     for c in cluster_ids:
         vs_rest[c] = _attribute_difference(attrs, masks[c], ~masks[c])
 
+    # --- Phase 2: Identify near-duplicate pairs and evaluate every cluster's check battery ---
+    # A pair is a near-duplicate when no attribute differs under the margins above.
     near_duplicate_pairs: list[dict[str, Any]] = []
     for i, c in enumerate(cluster_ids):
         for c2 in cluster_ids[i + 1 :]:
@@ -296,6 +310,7 @@ def evaluate_interpretability_for_weighting(
         n_c = int(mask_c.sum())
         share_c = float(n_c / n_total)
         rest_diff = vs_rest[c]
+        # Attributes where this cluster differs from all other bookings pooled together.
         distinguishing = [name for name, info in rest_diff.items() if info["differs"]]
 
         checks: list[dict[str, Any]] = []
@@ -349,6 +364,8 @@ def evaluate_interpretability_for_weighting(
         )
 
         # 4. Not defined solely by a rare dummy level
+        # PASS requires either a distinguishing continuous attribute or at least one
+        # distinguishing share attribute whose difference involves a non-rare level.
         has_continuous_distinguishing = any(
             rest_diff[a]["kind"] == "continuous" for a in distinguishing
         )
@@ -392,6 +409,9 @@ def evaluate_interpretability_for_weighting(
                 }
             )
         else:
+            # condition_a: ADR is the only difference from the pooled rest.
+            # condition_b: ADR is the only attribute separating this cluster from some other
+            # cluster. Either condition means the cluster is essentially a price band.
             adr_vs_rest = bool(rest_diff["ADR"]["differs"])
             non_adr_vs_rest = [a for a in distinguishing if a != "ADR"]
             condition_a = bool(adr_vs_rest and len(non_adr_vs_rest) == 0)
@@ -439,6 +459,7 @@ def evaluate_interpretability_for_weighting(
             "distinguishing_attributes_vs_pooled_rest": distinguishing,
         }
 
+    # --- Phase 3: Aggregate failing clusters, check counts and pass/fail summary ---
     failing_clusters = sorted(
         int(c) for c in cluster_ids if len(per_cluster[str(c)]["failed_checks"]) > 0
     )
@@ -456,6 +477,8 @@ def evaluate_interpretability_for_weighting(
 
     summary = {
         "weighting": weighting,
+        # A weighting passes only if every cluster passes all checks and no pair of clusters
+        # is indistinguishable on the attribute margins.
         "passes": bool(failing_checks == 0 and len(near_duplicate_pairs) == 0),
         "failing_clusters": len(failing_clusters),
         "failing_cluster_ids": failing_clusters,
@@ -481,6 +504,8 @@ def _build_block_diagnostics(
         cfg = selection["per_weighting"][weighting]
         config_id = str(cfg["config_id"])
         k = int(cfg["k"])
+        # Use the saved seed-42 tree's fitted labels (cut to k), not full-population nearest-
+        # center labels, because interpretability describes the clusters actually fitted.
         row_ids, X = common.load_sample_matrix(
             preprocessing_dir, metadata, weighting=weighting, representation="main"
         )
@@ -511,6 +536,7 @@ def run_diagnostics(
 ) -> dict[str, Any]:
     output_dir = Path(output_dir)
     preprocessing_dir = Path(preprocessing_dir)
+    # --- Phase 1: Set up output paths, logging and load locked upstream metadata ---
     started = common.utc_now()
     stage_start = time.perf_counter()
     block_dir = output_dir / "block_diagnostics"
@@ -534,6 +560,7 @@ def run_diagnostics(
     logger.info("Agglomerative block diagnostics + interpretability started")
     logger.info("Spec commit SHA: %s", spec_sha)
 
+    # --- Phase 2: Compute and validate block sum-of-squares diagnostics ---
     block_df, labels_by_weighting = _build_block_diagnostics(
         output_dir, preprocessing_dir, metadata, selection
     )
@@ -552,7 +579,9 @@ def run_diagnostics(
         if abs(total_contrib - 1.0) > 1e-9:
             raise ValueError(f"Block contributions do not sum to 1 for {weighting}")
 
+    # --- Phase 3: Build attribute shares and run the locked interpretability checks ---
     # Interpretability attribute table for the shared seed-42 reference sample.
+    # Sample row ids/order are shared across weightings, so reading them from one matrix suffices.
     sample_ids, _ = common.load_sample_matrix(
         preprocessing_dir, metadata, weighting="norm_based", representation="main"
     )
@@ -576,6 +605,7 @@ def run_diagnostics(
             summary["near_duplicate_pairs"],
         )
 
+    # --- Phase 4: Persist check rows, per-weighting summary and run metadata ---
     checks_df = pd.DataFrame(all_check_rows)
     checks_df.to_csv(interp_dir / "interpretability_checks.csv", index=False)
     summary_payload = {

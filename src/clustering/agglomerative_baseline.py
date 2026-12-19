@@ -44,8 +44,11 @@ def run_baseline(
     artifact_dir = Path(artifact_dir)
     preprocessing_dir = Path(preprocessing_dir)
 
+    # --- Phase 1: Set up output paths, logging and provenance metadata ---
     started_utc = common.utc_now()
     stage_start = time.perf_counter()
+    # Outputs (CSV/log/metadata) go under output_dir; bulky linkage matrices go under the
+    # artifact tree. The directories are kept separate so both can be redirected by callers.
     baseline_dir = output_dir / "baseline"
     artifact_baseline_dir = artifact_dir / "linkage" / "baseline"
     baseline_dir.mkdir(parents=True, exist_ok=True)
@@ -63,6 +66,7 @@ def run_baseline(
     logger.info("Environment: %s", json.dumps(versions, sort_keys=True))
     logger.info("Spec commit SHA: %s", spec_sha)
 
+    # --- Phase 2: Load locked preprocessing metadata and fit each weighting's baseline ---
     preproc_meta_path = preprocessing_dir / "preprocessing_metadata.json"
     metadata = common.load_preprocessing_metadata(preprocessing_dir)
     preproc_meta_sha = common.sha256_file(preproc_meta_path)
@@ -86,6 +90,9 @@ def run_baseline(
             weighting,
             0.5 * n * (n - 1) * 8 / 1e6,
         )
+        # --- Phase 3: Build the fixed Ward tree, cut k=8 and record merge gaps ---
+        # pdist returns the condensed upper-triangle distances expected by scipy linkage;
+        # PDIST_METRIC maps the config's "manhattan" name to scipy's "cityblock".
         t0 = time.perf_counter()
         condensed = pdist(X, metric=core.PDIST_METRIC[spec["metric"]])
         logger.info(
@@ -104,6 +111,7 @@ def run_baseline(
         z_rel = Path("linkage") / "baseline" / weighting / f"{core.BASELINE_CONFIG}_Z.npy"
         z_path = artifact_dir / z_rel
         z_path.parent.mkdir(parents=True, exist_ok=True)
+        # Save the exact linkage tree for later ablation reuse and nearest-center assignment.
         np.save(z_path, Z)
         logger.info(
             "Weighting %s / baseline %s: linkage tree built in %.3f s; saved Z to %s",
@@ -124,9 +132,12 @@ def run_baseline(
             cut_batch_time,
         )
 
+        # Baseline k is fixed, but the merge-gap diagnostic is still recorded for the locked
+        # selection audit and for comparison with the tuned candidates.
         gap_df = core.compute_gap_table(Z, core.K_VALUES)
         gap_row = gap_df.loc[gap_df["k"] == core.BASELINE_K].iloc[0]
 
+        # --- Phase 4: Score the cut and verify a standalone sklearn refit ---
         logger.info(
             "Weighting %s / metric euclidean: constructing square precomputed distance matrix "
             "(10,000 x 10,000 float64, ~%.1f MB); condensed vector (~%.1f MB) remains during "
@@ -146,6 +157,9 @@ def run_baseline(
 
         share = core.min_cluster_share(labels)
         valid = core.is_valid_cluster_size(labels)
+        # Silhouette uses the same precomputed distances as the tree; Davies-Bouldin and
+        # Calinski-Harabasz are feature-space scores. The standalone sklearn refit separately
+        # checks the tree labels and records realistic timing.
         sil = float(silhouette_score(D, labels, metric="precomputed"))
         db = float(davies_bouldin_score(X, labels))
         ch = float(calinski_harabasz_score(X, labels))
@@ -197,6 +211,7 @@ def run_baseline(
             }
         )
 
+    # --- Phase 5: Write baseline metrics, run metadata and return the result ---
     baseline_df = pd.DataFrame(rows)
     baseline_df.to_csv(baseline_dir / "baseline_metrics.csv", index=False)
 
@@ -260,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--output-dir", type=Path, default=common.MODEL_OUTPUT_DIR, help="Model output root."
     )
+    # Alternate output/artifact directories let a check run avoid overwriting tracked results.
     parser.add_argument(
         "--artifact-dir",
         type=Path,

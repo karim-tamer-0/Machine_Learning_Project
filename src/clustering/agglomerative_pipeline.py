@@ -45,6 +45,8 @@ from src.clustering import agglomerative_final as final_stage
 from src.clustering import agglomerative_stability as stability_stage
 from src.clustering import agglomerative_tuned as tuned_stage
 
+# Canonical stage order used by --from-stage and --only-stage. Downstream stages read the
+# saved baseline/grid-search outputs instead of refitting them, so order matters.
 STAGE_ORDER = [
     "baseline",
     "grid_search",
@@ -80,6 +82,8 @@ def build_comparison_table(
             )
         b = base.iloc[0]
         t = tuned.iloc[0]
+        # Rows preserve the locked weighting order, baseline then tuned. The fixed baseline has
+        # no selection-merge support flag, hence None for supported_by_merge_heights.
         rows.append(
             {
                 "weighting": weighting,
@@ -133,6 +137,7 @@ def combine_existing(
     artifact_dir = Path(artifact_dir)
     preprocessing_dir = Path(preprocessing_dir)
 
+    # --- Phase 1: Set up output directories, logging and provenance metadata ---
     started_utc = common.utc_now()
     stage_start = time.perf_counter()
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -161,6 +166,9 @@ def combine_existing(
     comparison_dir = output_dir / "comparison"
     comparison_dir.mkdir(parents=True, exist_ok=True)
 
+    # --- Phase 2: Read saved stage outputs and build the combined comparison table ---
+    # Combine-only path: read the already-saved baseline and grid-search tables and write the
+    # shared comparison table/run metadata. No expensive model fit occurs here.
     baseline_df = pd.read_csv(baseline_dir / "baseline_metrics.csv")
     tuned_df = pd.read_csv(grid_dir / "tuned_metrics.csv")
     candidates_df = pd.read_csv(grid_dir / "grid_search_candidates.csv")
@@ -176,6 +184,7 @@ def combine_existing(
         comparison_dir / "baseline_vs_tuned.csv",
     )
 
+    # --- Phase 3: Summarize deployed selections and write top-level run metadata ---
     selected_configs = {
         w: {
             "config_id": selection_payload["per_weighting"][w]["config_id"],
@@ -282,6 +291,8 @@ def _write_full_run_metadata(
     total_elapsed: float,
 ) -> dict[str, Any]:
     """Update the top-level metadata/log with all stages that ran."""
+    # Preserve fields from the combine step, then merge stage results so the top-level metadata
+    # always describes the latest full run even when only a suffix of stages was executed.
     metadata_path = output_dir / "run_metadata.json"
     if metadata_path.exists():
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
@@ -297,6 +308,7 @@ def _write_full_run_metadata(
     timings.update({k: float(v) for k, v in stage_timings.items()})
     metadata["stage_timings_seconds"] = timings
 
+    # Record each executed stage's module, outputs directory, log and metadata paths.
     stages = dict(metadata.get("stages") or {})
     if "baseline" in stage_results:
         stages["baseline"] = {
@@ -363,6 +375,8 @@ def _write_full_run_metadata(
             },
         }
     if "final" in stage_results:
+        # The final stage updates the artifact-set choice (with_adr vs final_no_adr); surface
+        # its summary both in the stage record and as top-level convenience fields.
         final_result = stage_results["final"]
         final_summary = final_result.get("summary", {})
         final_dir = final_summary.get("outputs", {}).get("final_dir", "")
@@ -376,6 +390,7 @@ def _write_full_run_metadata(
         }
     metadata["stages"] = stages
 
+    # Merge stage output locations (and the final summary paths) into top-level metadata.
     outputs = dict(metadata.get("outputs") or {})
     outputs.update(
         {
@@ -430,6 +445,7 @@ def _write_full_run_metadata(
         if adr_path.exists():
             metadata["adr_check"] = json.loads(adr_path.read_text(encoding="utf-8"))
 
+    # Persist the merged metadata and return it to the caller.
     metadata_path.write_text(
         json.dumps(common.json_safe(metadata), indent=2), encoding="utf-8"
     )
@@ -449,6 +465,9 @@ def run_pipeline(
     output_dir = Path(output_dir)
     artifact_dir = Path(artifact_dir)
     preprocessing_dir = Path(preprocessing_dir)
+    # --- Phase 1: Validate options, resolve the stage list and check prerequisites ---
+    # Validate stage names before touching outputs. --only-stage runs one stage; otherwise
+    # --from-stage runs that stage and every later stage in STAGE_ORDER.
     if only_stage is not None and only_stage not in STAGE_ORDER:
         raise ValueError(
             f"Unknown stage {only_stage!r}; choose from {STAGE_ORDER}"
@@ -471,6 +490,8 @@ def run_pipeline(
     else:
         stages_run = STAGE_ORDER[STAGE_ORDER.index(from_stage) :]
 
+    # Downstream stages reuse the baseline/grid trees and selection; fail early with a clear
+    # message instead of letting a later stage fail halfway through on a missing CSV.
     if any(stage in stages_run for stage in ["ablations", "diagnostics", "stability", "final"]):
         if not _baseline_grid_outputs_exist(output_dir):
             raise FileNotFoundError(
@@ -482,6 +503,7 @@ def run_pipeline(
     stage_timings: dict[str, float] = {}
     stage_results: dict[str, Any] = {}
 
+    # --- Phase 2: Run model-building stages in locked order (baseline, then grid search) ---
     if "baseline" in stages_run:
         t0 = time.perf_counter()
         stage_results["baseline"] = baseline_stage.run_baseline(
@@ -500,6 +522,9 @@ def run_pipeline(
         )
         stage_timings["grid_search_seconds"] = float(time.perf_counter() - t0)
 
+    # --- Phase 3: Combine baseline/grid outputs and run downstream analysis stages ---
+    # Each stage records its own outputs/logs; the pipeline only times calls and then writes
+    # the combined comparison/top-level metadata after selected stages finish.
     combined: dict[str, Any] = {}
     if _baseline_grid_outputs_exist(output_dir):
         combined = combine_existing(
@@ -546,6 +571,7 @@ def run_pipeline(
         )
         stage_timings["final_seconds"] = float(time.perf_counter() - t0)
 
+    # --- Phase 4: Write full-run metadata, log the run and return the combined results ---
     total_elapsed = float(time.perf_counter() - pipeline_start)
     metadata = _write_full_run_metadata(
         output_dir,
@@ -574,6 +600,8 @@ def run_pipeline(
             json.dumps(final_summary["metrics"], sort_keys=True),
         )
 
+    # Start from the combined comparison result and attach whichever later stage results
+    # exist; this keeps callers and CLI printing consistent for partial and full runs.
     result: dict[str, Any] = dict(combined)
     result["stage_results"] = stage_results
     for key in ["ablations", "diagnostics", "stability", "final"]:

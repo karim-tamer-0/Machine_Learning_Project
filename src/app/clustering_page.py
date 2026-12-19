@@ -24,6 +24,8 @@ REGEN = {
     "gmm": "python src/clustering/gmm/gmm_baseline.py  and  python src/clustering/gmm/gmm_tuned.py",
 }
 
+# Deployed agglomerative weighting chosen by the stability/pipeline stages. The per-page
+# comparison tables still read both weightings where available.
 SELECTED_WEIGHTING = "variance_matched"
 
 
@@ -66,6 +68,7 @@ def _table(st, table, missing_path, key="agglomerative", hide_index=True):
 
 
 def _as_bool(series):
+    # Boolean CSV columns arrive as True/False text after round-tripping through files.
     return series.astype(str).str.lower().eq("true")
 
 
@@ -90,6 +93,8 @@ def agglomerative_rows():
     if table is None:
         return []
     table = table[table["weighting"] == SELECTED_WEIGHTING]
+    # Display the rows exactly as selected by the pipeline. Baseline and tuned rows can use
+    # different distances (Euclidean vs Manhattan), so their silhouettes are not like-for-like.
     rows = []
     for _, r in table.iterrows():
         rows.append({
@@ -111,6 +116,8 @@ def kmeans_rows():
         return []
     base = _parse_summary(read_text(KMEANS / "baseline" / "summary.txt"))
     tuned = _parse_summary(read_text(KMEANS / "tuned" / "summary.txt"))
+    # Scores come from the test-comparison table while k/settings come from each run's
+    # summary.txt. The K-Means scripts do not save Calinski-Harabasz, so that cell stays blank.
     rows = []
     for _, r in comparison.iterrows():
         is_base = r["model"] == "baseline"
@@ -175,6 +182,8 @@ def describe_cluster(row, population):
 
 
 def cluster_descriptions(profiles):
+    # cluster_profiles.csv also contains a population row; use it as the baseline for
+    # median comparisons and describe only the cluster rows.
     population = profiles[profiles["row_type"] == "population"].iloc[0]
     clusters = profiles[profiles["row_type"] == "cluster"]
     return [(int(r["cluster"]), describe_cluster(r, population)) for _, r in clusters.iterrows()]
@@ -312,6 +321,8 @@ def render_agglomerative(st):
                              if SELECTED_WEIGHTING in set(candidates["weighting"]) else 0,
                              horizontal=True, key="agg_weighting")
         subset = candidates[candidates["weighting"] == weighting]
+        # Plot every candidate (including ones flagged invalid) so the full search is visible;
+        # the selected flag below identifies the one the locked rule actually chose.
         curve = subset.pivot_table(index="k", columns="config_id", values="silhouette")
         st.caption("Silhouette for every tried setting and k (higher is better)")
         st.line_chart(curve)
@@ -507,6 +518,8 @@ def _interpret_reference(st, algorithm, label):
 
     check = posthoc_check(algorithm)
     if check is not None:
+        # These columns are joined after clustering for interpretation only; they were never
+        # inputs to the model or to the choice of k.
         st.markdown("**After-the-fact check (descriptive only, never given to the algorithm)**")
         st.dataframe(check, width="stretch", hide_index=True)
         flagged = check[(check["Non Refund deposit"] > 0.8) & (check["Cancel rate"] > 0.8)]
@@ -583,6 +596,7 @@ def render():
     set_page_config_once(page_title="Booking segments", layout="wide")
     st.title("Booking segments")
     st.caption("City Hotel (H2) clustering: K-Means, Agglomerative and GMM, before and after tuning")
+    # The tab list and the branches below are index-aligned; keep both in the same order.
     tabs = st.tabs(["Overview", "Algorithm comparison", "Agglomerative", "K-Means", "GMM", "Interpretation",
                     "Try a booking"])
     with tabs[0]:

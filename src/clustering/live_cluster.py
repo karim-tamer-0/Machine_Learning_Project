@@ -69,6 +69,8 @@ CONTINENT = {
 }
 
 # Where the K-Means / GMM scripts save their models (same variables as .env.example).
+# Each tuple is (environment variable, default folder, model filename); model_path resolves
+# relative folders against the project root so the UI works from any current directory.
 MODEL_FILES = {
     "K-Means": {"tuned": ("kmeans_tuned_output", "outputs/Clustering/kmeans/tuned", "kmeans_model.joblib"),
                 "baseline": ("kmeans_baseline_output", "outputs/Clustering/kmeans/baseline", "kmeans_model.joblib")},
@@ -142,6 +144,8 @@ def fit_encoder(raw):
     removed first, then bookings with fewer than one adult.
     """
     df = prepare_raw(raw).drop_duplicates().reset_index(drop=True)
+    # Keep the script's filter order: duplicates first, then require at least one adult, so
+    # learned medians, quantiles and category counts match the training preprocessing exactly.
     df = df.loc[pd.to_numeric(df["adults"], errors="coerce") >= 1].reset_index(drop=True)
 
     numeric = _numeric_frame(df)
@@ -199,6 +203,8 @@ def encode_frame(encoder, raw, feature_names):
     rows are filled with 0.
     """
     raw = prepare_raw(raw)
+    # Impute before scaling, then cap the RobustScaler output at +/- CLIP_VALUE, mirroring
+    # the order used when the training feature matrix was written.
     numeric = _numeric_frame(raw).fillna(pd.Series(encoder["numeric_medians"]))
     for column, cap in encoder["caps"].items():
         numeric[column] = numeric[column].clip(upper=cap)
@@ -226,6 +232,8 @@ def encode_frame(encoder, raw, feature_names):
         blocks.append(pd.get_dummies(values, prefix=column, prefix_sep="=", dtype=float) * ONEHOT_WEIGHT)
 
     features = pd.concat([scaled, dates] + blocks, axis=1)
+    # Align to the exact column order stored with the model: unseen dummy columns become 0 and
+    # columns from the training matrix that are absent here are simply unused by this booking.
     return features.reindex(columns=list(feature_names), fill_value=0.0)
 
 
@@ -305,6 +313,7 @@ def assign_matrix(bundle, X, algorithm, version="tuned"):
     if scaler is not None:
         X = scaler.transform(X)
     probabilities = model.predict_proba(X)[0]
+    # Choose the most likely component explicitly; it matches the model's own predict result.
     return {"cluster": int(np.argmax(probabilities)), "version": version,
             "probabilities": {int(i): float(p) for i, p in enumerate(probabilities)}}
 
@@ -331,6 +340,8 @@ def segment_summary(algorithm, version, cluster):
             percent = sizes.loc[cluster, "percent" if "percent" in sizes else "percentage"]
             summary["share"] = float(percent) / 100
     profile = None
+    # The two algorithms save cluster profiles in different layouts: K-Means stores one long
+    # row per cluster/feature, while GMM stores features as rows and clusters as columns.
     if algorithm == "K-Means" and (folder / "reference_profile.csv").exists():
         table = pd.read_csv(folder / "reference_profile.csv")
         table = table[table["cluster"] == cluster]
@@ -347,6 +358,7 @@ def segment_summary(algorithm, version, cluster):
 
 def form_options(encoder):
     """Choices for the form fields, taken from the fitted encoder (categories seen in training)."""
+    # "Unknown" is the training-time missing marker, not a useful option for a new booking.
     options = {column: [c for c in encoder["kept_categories"][column] if c != "Unknown"]
                for column in CATEGORICAL_COLUMNS}
     options["country"] = list(encoder["top_countries"])
