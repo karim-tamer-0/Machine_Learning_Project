@@ -108,7 +108,7 @@ def main():
     pd.DataFrame(trial_rows).sort_values(
         ["pareto_optimal", "val_average_log_likelihood"], ascending=[False, False]
     ).to_csv(out / "tuning_trials.csv", index=False)
-    # 
+     
     # Final evaluation: refit on train + validation, evaluate once on untouched test.
     fit_idx = np.concatenate([train_idx, val_idx])
     final_scaler = FeatureScaler(feature_names, SCALE_NON_BINARY).fit(X[fit_idx])
