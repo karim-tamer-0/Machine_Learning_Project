@@ -62,7 +62,7 @@ def main():
         if not model.converged_:
             raise optuna.TrialPruned() 
         labels = model.predict(X_val)
-        counts = np.bincount(labels, minlength=params["n_components"]) 
+        counts = np.bincount(labels, minlength=params["n_components"]) #Counts how many data points belong to each cluster.
         if counts.min() / len(labels) * 100 < MIN_COMPONENT_PERCENT:
             raise optuna.TrialPruned()
         X_metric = X_val
